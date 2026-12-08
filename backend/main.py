@@ -24,22 +24,22 @@ from ai_analyzer import (  # noqa: E402
 )
 from color_extractor import InvalidImageError, extract_palette  # noqa: E402
 from schemas import (  # noqa: E402
+    DouyinRecommendRequest,
     HealthResponse,
     PaletteOnlyResponse,
     SceneAnalysisResponse,
     SceneInsightResponse,
-    VideoSearchQueries,
     VideoSearchResponse,
 )
-from video_searcher import is_pexels_configured, search_all_domain_videos  # noqa: E402
+from video_searcher import is_web_search_enabled, recommend_douyin_content  # noqa: E402
 
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 
 app = FastAPI(
     title="ColorScene API",
-    description="火山方舟多模态场景提色、RGB 色卡制作与跨领域高清视频灵感匹配服务",
-    version="0.3.0",
+    description="火山方舟多模态场景提色、RGB 色卡制作与抖音跨领域灵感推荐服务",
+    version="0.4.0",
 )
 
 app.add_middleware(
@@ -67,10 +67,12 @@ async def _read_validated_image_bytes(file: UploadFile) -> bytes:
 
 @app.get("/api/health", response_model=HealthResponse)
 async def health_check() -> HealthResponse:
+    configured = is_ai_configured()
     return HealthResponse(
         status="ok",
-        ai_configured=is_ai_configured(),
-        pexels_configured=is_pexels_configured(),
+        ai_configured=configured,
+        douyin_provider="volcengine-ark" if configured else "local-fallback",
+        web_search_enabled=is_web_search_enabled(),
         model=get_ai_model_name(),
     )
 
@@ -118,11 +120,18 @@ async def analyze_insight_endpoint(
 
 @app.post("/api/videos/search", response_model=VideoSearchResponse)
 async def search_videos_endpoint(
-    queries: VideoSearchQueries,
-    per_page: int = Query(6, ge=1, le=12),
+    payload: DouyinRecommendRequest,
+    per_domain: int = Query(3, ge=1, le=6),
 ) -> VideoSearchResponse:
-    """Concurrently retrieve Pexels HD videos across fashion, nature, and design domains."""
-    videos, video_warning = await search_all_domain_videos(queries, per_page=per_page)
+    """Generate or web-search 3-domain Douyin inspiration recommendations via Volcengine Ark."""
+    videos, video_warning = await recommend_douyin_content(
+        queries=payload.search_queries,
+        palette=payload.palette,
+        palette_name=payload.palette_name,
+        harmony_type=payload.harmony_type,
+        mood_tags=payload.mood_tags,
+        per_domain=per_domain,
+    )
     warnings = [video_warning] if video_warning else []
     return VideoSearchResponse(videos=videos, warnings=warnings)
 
@@ -132,7 +141,7 @@ async def analyze_scene_endpoint(
     file: UploadFile = File(...),
     n_colors: int = Query(5, ge=3, le=8),
 ) -> SceneAnalysisResponse:
-    """All-in-one endpoint combining Ark RGB extraction, aesthetic critique, and Pexels video search."""
+    """All-in-one endpoint combining Ark RGB extraction, aesthetic critique, and Ark Douyin recommendations."""
     image_bytes = await _read_validated_image_bytes(file)
 
     try:
@@ -145,7 +154,14 @@ async def analyze_scene_endpoint(
     except AiAnalysisError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    videos, video_warning = await search_all_domain_videos(insight.search_queries, per_page=6)
+    videos, video_warning = await recommend_douyin_content(
+        queries=insight.search_queries,
+        palette=palette,
+        palette_name=insight.palette_name,
+        harmony_type=insight.harmony_type,
+        mood_tags=insight.mood_tags,
+        per_domain=3,
+    )
 
     warnings = [w for w in (ai_warning, video_warning) if w]
     return SceneAnalysisResponse(

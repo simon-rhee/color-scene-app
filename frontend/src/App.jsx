@@ -91,7 +91,7 @@ export default function App() {
 
     const isStale = () => runIdRef.current !== currentRunId || controller.signal.aborted;
 
-    // Stage 1 (Fast preview, <200ms): immediate RGB preview swatches so user never waits on blank screen
+    // Stage 1 (Fast preview, <200ms): immediate RGB preview swatches
     const paletteForm = new FormData();
     paletteForm.append('file', file);
     const previewPromise = fetch('/api/palette', {
@@ -109,7 +109,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Non-blocking preview: ignore if aborted or failed
+        // Non-blocking preview
       })
       .finally(() => {
         if (!isStale()) {
@@ -154,18 +154,24 @@ export default function App() {
     await previewPromise;
     if (isStale() || !insightData?.insight?.search_queries) return;
 
-    // Stage 3 (Async): Concurrent Pexels cross-domain HD video search
+    // Stage 3 (Async): Volcengine Ark 3-domain Douyin content recommendations
     setIsVideosLoading(true);
     try {
       const videoResp = await fetch('/api/videos/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(insightData.insight.search_queries),
+        body: JSON.stringify({
+          search_queries: insightData.insight.search_queries,
+          palette: insightData.palette || [],
+          palette_name: insightData.insight.palette_name || '',
+          harmony_type: insightData.insight.harmony_type || '',
+          mood_tags: insightData.insight.mood_tags || [],
+        }),
         signal: controller.signal,
       });
 
       if (!videoResp.ok) {
-        const detail = await readErrorDetail(videoResp, '跨领域视频检索失败，请稍后重试。');
+        const detail = await readErrorDetail(videoResp, '抖音内容推荐获取失败，请稍后重试。');
         if (!isStale()) {
           setWarnings((prev) => [...prev, detail]);
           setVideos({ fashion: [], nature: [], design: [] });
@@ -182,7 +188,7 @@ export default function App() {
       }
     } catch (err) {
       if (err.name === 'AbortError' || isStale()) return;
-      setWarnings((prev) => [...prev, '视频检索请求超时，稍后可重新尝试。']);
+      setWarnings((prev) => [...prev, '抖音内容推荐请求超时，稍后可重新尝试。']);
       setVideos({ fashion: [], nature: [], design: [] });
     } finally {
       if (!isStale()) {
@@ -250,13 +256,13 @@ export default function App() {
                 ColorScene
               </h1>
               <p className="mt-0.5 text-[11px] text-muted">
-                火山方舟提色 · RGB 色卡制作 · 跨领域视频灵感
+                火山方舟提色 · RGB 色卡制作 · 抖音灵感推荐
               </p>
             </div>
           </div>
 
           <span className="hidden sm:inline-flex items-center rounded-md border border-stone-line bg-ivory px-2.5 py-1 font-mono text-[11px] text-graphite">
-            MVP · {health?.model || 'doubao-seed-evolving'} + Pexels
+            MVP · {health?.model || 'doubao-seed-evolving'} · Douyin
           </span>
         </div>
       </header>
@@ -318,19 +324,18 @@ export default function App() {
             searchQueries={insight?.search_queries}
             isLoading={isVideosLoading}
             waitingForInsight={isInsightLoading && !insight}
-            pexelsConfigured={health?.pexels_configured ?? false}
           />
         )}
       </main>
 
       <footer className="relative z-10 border-t border-stone-line bg-ivory/60 py-4 text-center text-[11px] text-muted">
         <div className="mx-auto flex max-w-4xl flex-col sm:flex-row items-center justify-between gap-1.5 px-4 sm:px-6">
-          <span>ColorScene 阶段一 MVP · Mobile-First Color & Video Inspiration</span>
+          <span>ColorScene 阶段一 MVP · Volcengine Ark Color & Douyin Inspiration</span>
           {health && (
             <span className="font-mono">
-              API: {health.status} · AI:{' '}
-              {health.ai_configured ? 'Ark Ready' : 'Local Fallback'} · Pexels:{' '}
-              {health.pexels_configured ? 'Ready' : 'Key Required'}
+              API: {health.status} · 火山方舟:{' '}
+              {health.ai_configured ? 'Ready' : 'Local Fallback'} · 抖音推荐:{' '}
+              {health.douyin_provider === 'volcengine-ark' ? 'Ark Ready' : 'Fallback'}
             </span>
           )}
         </div>

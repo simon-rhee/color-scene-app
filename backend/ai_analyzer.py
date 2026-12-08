@@ -23,8 +23,8 @@ DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 DEFAULT_ARK_MODEL = "doubao-seed-evolving"
 
 AI_UNCONFIGURED_WARNING = (
-    "当前未配置 ARK_API_KEY，已启用本地 K-Means 色彩引擎作为离线降级；"
-    "在 backend/.env 中填入密钥即可由火山方舟直接识别场景色值并生成 RGB 色卡。"
+    "当前未配置 ARK_API_KEY，已启用本地色彩学引擎作为离线降级；"
+    "在 backend/.env 中填入密钥即可激活火山方舟多模态提色与抖音灵感推荐。"
 )
 
 
@@ -36,7 +36,7 @@ def get_ai_model_name() -> str:
     return os.getenv("ARK_MODEL", DEFAULT_ARK_MODEL).strip() or DEFAULT_ARK_MODEL
 
 
-def _get_responses_url() -> str:
+def get_ark_responses_url() -> str:
     base = os.getenv("ARK_BASE_URL", DEFAULT_ARK_BASE_URL).strip().rstrip("/")
     return f"{base or DEFAULT_ARK_BASE_URL}/responses"
 
@@ -135,9 +135,9 @@ def _build_local_color_insight(palette: list[ColorSwatch]) -> AiInsightData:
         "结合哑光石材、木质或织物纹理放大该配色的自然呼吸感。"
     )
     search_queries = VideoSearchQueries(
-        fashion=f"{primary_en} aesthetic fashion outfit",
-        nature=f"{primary_en} landscape scenery",
-        design=f"{primary_en} minimalist interior design",
+        fashion=f"{primary_zh} 穿搭 氛围感",
+        nature=f"{primary_zh} 风景 光影 治愈",
+        design=f"{primary_zh} 空间设计 配色灵感",
     )
 
     return AiInsightData(
@@ -151,7 +151,7 @@ def _build_local_color_insight(palette: list[ColorSwatch]) -> AiInsightData:
     )
 
 
-def _extract_output_text(payload: dict) -> str:
+def extract_output_text(payload: dict) -> str:
     """Pull the assistant text out of an Ark /responses payload."""
     direct = payload.get("output_text")
     if isinstance(direct, str) and direct.strip():
@@ -169,7 +169,7 @@ def _extract_output_text(payload: dict) -> str:
     return "".join(chunks)
 
 
-def _parse_json_object(raw_text: str) -> dict:
+def parse_json_object(raw_text: str) -> dict:
     text = raw_text.strip()
     fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
     if fenced:
@@ -191,7 +191,7 @@ def _build_prompt(n_colors: int) -> str:
         "（既包含大面积基底主色，也不要遗漏画面中起点睛作用的关键视觉焦点色），并完成色彩美学解析。\n\n"
         "请只输出一个标准 JSON 对象（不要 Markdown 代码块、不要任何额外说明），字段结构如下：\n"
         "{\n"
-        f'  "colors": [\n'
+        '  "colors": [\n'
         "    {\n"
         '      "name": "2-5 字中文色彩名称（如：暖陶壁色、橄榄叶灰绿、钴蓝釉色）",\n'
         '      "rgb": [196, 134, 102],\n'
@@ -206,12 +206,12 @@ def _build_prompt(n_colors: int) -> str:
         '  "aesthetic_summary": "80-150 字中文美学解读：结合你提取出的色值分析主辅色层级、光线质感与情绪氛围",\n'
         '  "application_tips": "60-110 字中文跨领域搭配建议：时尚穿搭、空间软装或平面配色比例",\n'
         '  "search_queries": {\n'
-        '    "fashion": "2-4 个英文词，匹配该色调的时尚穿搭视频关键词",\n'
-        '    "nature": "2-4 个英文词，匹配该色调的自然风光视频关键词",\n'
-        '    "design": "2-4 个英文词，匹配该色调的空间/室内/平面设计视频关键词"\n'
+        '    "fashion": "2-4 个中文关键词（空格分隔），适合在抖音搜索匹配该色调的时尚穿搭视频",\n'
+        '    "nature": "2-4 个中文关键词（空格分隔），适合在抖音搜索匹配该色调的自然风光视频",\n'
+        '    "design": "2-4 个中文关键词（空格分隔），适合在抖音搜索匹配该色调的空间/室内/平面设计视频"\n'
         "  }\n"
         "}\n"
-        f"要求：colors 数组必须包含 {n_colors} 个元素，按视觉占比从高到低排列，rgb 为 0-255 整数数组且与 hex 完全一致，percentage 总和为 100；search_queries 中不要包含 # 号或 HEX 代码。"
+        f"要求：colors 数组必须包含 {n_colors} 个元素，按视觉占比从高到低排列，rgb 为 0-255 整数数组且与 hex 完全一致，percentage 总和为 100；search_queries 使用自然中文抖音检索词，不要包含 # 号或 HEX 代码。"
     )
 
 
@@ -234,6 +234,7 @@ async def analyze_scene_colors(
 
     body = {
         "model": get_ai_model_name(),
+        "reasoning": {"effort": "low"},
         "input": [
             {
                 "role": "user",
@@ -248,7 +249,7 @@ async def analyze_scene_colors(
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(
-                _get_responses_url(),
+                get_ark_responses_url(),
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
@@ -262,12 +263,12 @@ async def analyze_scene_colors(
             "火山引擎多模态色彩解析服务暂时不可用，请检查 ARK_API_KEY、模型名称或网络连接。"
         ) from exc
 
-    raw_text = _extract_output_text(payload)
+    raw_text = extract_output_text(payload)
     if not raw_text:
         raise AiAnalysisError("火山引擎未返回有效的分析结果，请稍后重试。")
 
     try:
-        data = _parse_json_object(raw_text)
+        data = parse_json_object(raw_text)
         raw_colors = data.get("colors") or data.get("palette") or []
         palette = normalize_ai_palette(raw_colors, max_colors=n_colors)
         insight = AiInsightData.model_validate(data)
@@ -277,7 +278,6 @@ async def analyze_scene_colors(
     if palette:
         return palette, insight, "volcengine-ark", None
 
-    # Safety fallback if Ark returned valid insight but empty colors
     fallback_palette = await asyncio.to_thread(extract_palette, image_bytes, n_colors)
     return (
         fallback_palette,

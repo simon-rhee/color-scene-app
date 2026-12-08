@@ -113,11 +113,11 @@ export default function AiInsight({ insight, isLoading = false, modelName = '' }
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-stone-line pt-3.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1 font-medium text-graphite">
           <Compass className="h-3.5 w-3.5 text-terracotta" />
-          <span>跨领域检索词</span>
+          <span>抖音推荐词</span>
         </span>
-        <span className="font-mono">时尚: {queries.fashion}</span>
-        <span className="font-mono">风光: {queries.nature}</span>
-        <span className="font-mono">设计: {queries.design}</span>
+        <span>时尚：{queries.fashion}</span>
+        <span>风光：{queries.nature}</span>
+        <span>设计：{queries.design}</span>
       </div>
     </section>
   );
