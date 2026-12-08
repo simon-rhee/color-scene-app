@@ -31,8 +31,8 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 
 app = FastAPI(
     title="ColorScene API",
-    description="场景色卡提取、AI 色彩美学解读与跨领域高清视频灵感匹配服务",
-    version="0.1.0",
+    description="火山方舟多模态场景提色、RGB 色卡制作与跨领域高清视频灵感匹配服务",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -90,12 +90,12 @@ async def analyze_scene_endpoint(
     image_bytes = await _read_validated_image_bytes(file)
 
     try:
-        palette = await asyncio.to_thread(extract_palette, image_bytes, n_colors)
+        palette, insight, palette_source, ai_warning = await analyze_scene_colors(
+            image_bytes,
+            n_colors=n_colors,
+        )
     except InvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    try:
-        insight, ai_warning = await analyze_scene_colors(image_bytes, palette)
     except AiAnalysisError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -104,6 +104,7 @@ async def analyze_scene_endpoint(
     warnings = [w for w in (ai_warning, video_warning) if w]
     return SceneAnalysisResponse(
         palette=palette,
+        palette_source=palette_source,
         insight=insight,
         videos=videos,
         warnings=warnings,

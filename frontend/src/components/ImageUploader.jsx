@@ -167,7 +167,7 @@ export default function ImageUploader({
                     <span>{loadingStage || '正在提取主色卡与美学特征…'}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-ivory/75">
-                    K-Means 像素聚类 · 多模态色彩解析 · 跨领域视频检索
+                    火山方舟多模态提色 · 软件 RGB 渲染成卡 · 跨领域视频检索
                   </p>
                 </div>
               </div>

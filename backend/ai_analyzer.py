@@ -1,7 +1,8 @@
-"""火山引擎方舟 (Volcengine Ark) 多模态色彩美学分析模块，带本地确定性降级。"""
+"""火山引擎方舟 (Volcengine Ark) 多模态色卡提取与美学分析模块，带本地降级。"""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import colorsys
 import json
@@ -11,10 +12,10 @@ import re
 import httpx
 
 try:
-    from .color_extractor import prepare_image_for_gemini
+    from .color_extractor import extract_palette, normalize_ai_palette, prepare_image_for_ai
     from .schemas import AiInsightData, ColorSwatch, VideoSearchQueries
 except ImportError:  # pragma: no cover
-    from color_extractor import prepare_image_for_gemini
+    from color_extractor import extract_palette, normalize_ai_palette, prepare_image_for_ai
     from schemas import AiInsightData, ColorSwatch, VideoSearchQueries
 
 
@@ -22,8 +23,8 @@ DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 DEFAULT_ARK_MODEL = "doubao-seed-evolving"
 
 AI_UNCONFIGURED_WARNING = (
-    "当前未配置 ARK_API_KEY，已启用本地色彩学引擎生成基础解读；"
-    "在 backend/.env 中填入密钥即可激活火山引擎豆包多模态解析。"
+    "当前未配置 ARK_API_KEY，已启用本地 K-Means 色彩引擎作为离线降级；"
+    "在 backend/.env 中填入密钥即可由火山方舟直接识别场景色值并生成 RGB 色卡。"
 )
 
 
@@ -168,7 +169,7 @@ def _extract_output_text(payload: dict) -> str:
     return "".join(chunks)
 
 
-def _parse_insight_json(raw_text: str) -> AiInsightData:
+def _parse_json_object(raw_text: str) -> dict:
     text = raw_text.strip()
     fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
     if fenced:
@@ -177,47 +178,59 @@ def _parse_insight_json(raw_text: str) -> AiInsightData:
         start, end = text.find("{"), text.rfind("}")
         if start != -1 and end > start:
             text = text[start : end + 1]
-    return AiInsightData.model_validate(json.loads(text))
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("Expected JSON object from Ark")
+    return data
 
 
-_JSON_SPEC = """请只输出一个 JSON 对象（不要 Markdown 代码块、不要任何额外说明），字段如下：
-{
-  "palette_name": "4-10 个中文字符的诗意色卡名称",
-  "palette_name_en": "2-5 个单词的英文副标题",
-  "mood_tags": ["3-5 个 2-5 字的中文情绪氛围标签"],
-  "harmony_type": "色彩和谐类型，如 冷暖互补调、低饱和大地调、邻近色过渡",
-  "aesthetic_summary": "80-150 字中文美学解读：主辅色层级、光线质感、情绪氛围",
-  "application_tips": "60-110 字中文跨领域搭配建议：时尚穿搭、空间软装或平面配色比例",
-  "search_queries": {
-    "fashion": "2-4 个英文词，匹配该色调的时尚穿搭视频关键词",
-    "nature": "2-4 个英文词，匹配该色调的自然风光视频关键词",
-    "design": "2-4 个英文词，匹配该色调的空间/室内/平面设计视频关键词"
-  }
-}
-search_queries 中不要包含 # 号或 HEX 代码。"""
+def _build_prompt(n_colors: int) -> str:
+    return (
+        "你是一位兼具色彩心理学、专业平面调色、时尚造型与空间设计背景的视觉艺术总监。\n"
+        f"请直接观察这张场景图片，从审美与视觉层次角度精准提取 {n_colors} 个最具代表性的核心色值"
+        "（既包含大面积基底主色，也不要遗漏画面中起点睛作用的关键视觉焦点色），并完成色彩美学解析。\n\n"
+        "请只输出一个标准 JSON 对象（不要 Markdown 代码块、不要任何额外说明），字段结构如下：\n"
+        "{\n"
+        f'  "colors": [\n'
+        "    {\n"
+        '      "name": "2-5 字中文色彩名称（如：暖陶壁色、橄榄叶灰绿、钴蓝釉色）",\n'
+        '      "rgb": [196, 134, 102],\n'
+        '      "hex": "#C48666",\n'
+        '      "percentage": 36.0\n'
+        "    }\n"
+        "  ],\n"
+        '  "palette_name": "4-10 个中文字符的诗意色卡名称",\n'
+        '  "palette_name_en": "2-5 个单词的英文副标题",\n'
+        '  "mood_tags": ["3-5 个 2-5 字的中文情绪氛围标签"],\n'
+        '  "harmony_type": "色彩和谐类型，如 冷暖互补调、低饱和大地调、邻近色过渡",\n'
+        '  "aesthetic_summary": "80-150 字中文美学解读：结合你提取出的色值分析主辅色层级、光线质感与情绪氛围",\n'
+        '  "application_tips": "60-110 字中文跨领域搭配建议：时尚穿搭、空间软装或平面配色比例",\n'
+        '  "search_queries": {\n'
+        '    "fashion": "2-4 个英文词，匹配该色调的时尚穿搭视频关键词",\n'
+        '    "nature": "2-4 个英文词，匹配该色调的自然风光视频关键词",\n'
+        '    "design": "2-4 个英文词，匹配该色调的空间/室内/平面设计视频关键词"\n'
+        "  }\n"
+        "}\n"
+        f"要求：colors 数组必须包含 {n_colors} 个元素，按视觉占比从高到低排列，rgb 为 0-255 整数数组且与 hex 完全一致，percentage 总和为 100；search_queries 中不要包含 # 号或 HEX 代码。"
+    )
 
 
 async def analyze_scene_colors(
     image_bytes: bytes,
-    palette: list[ColorSwatch],
-) -> tuple[AiInsightData, str | None]:
-    """Analyze the image and palette via Volcengine Ark, or fall back to the local engine."""
+    n_colors: int = 5,
+) -> tuple[list[ColorSwatch], AiInsightData, str, str | None]:
+    """Extract RGB color swatches and aesthetic critique directly via Volcengine Ark (with local fallback)."""
+    jpeg_bytes, mime_type = await asyncio.to_thread(prepare_image_for_ai, image_bytes)
+
     if not is_ai_configured():
-        return _build_local_color_insight(palette), AI_UNCONFIGURED_WARNING
+        palette = await asyncio.to_thread(extract_palette, image_bytes, n_colors)
+        for sw in palette:
+            _, zh_name, _ = _describe_hue_en_and_zh(sw.rgb)
+            sw.name = zh_name
+        return palette, _build_local_color_insight(palette), "local-kmeans", AI_UNCONFIGURED_WARNING
 
     api_key = os.getenv("ARK_API_KEY", "").strip()
-    jpeg_bytes, mime_type = prepare_image_for_gemini(image_bytes)
     data_url = f"data:{mime_type};base64,{base64.b64encode(jpeg_bytes).decode('ascii')}"
-
-    palette_summary = "\n".join(
-        f"- {idx + 1}. {swatch.hex} (RGB {swatch.rgb}, 占比 {swatch.percentage}%)"
-        for idx, swatch in enumerate(palette)
-    )
-    prompt = (
-        "你是一位兼具色彩心理学、时尚造型与空间/平面设计背景的资深视觉艺术总监。\n"
-        "请结合这张场景图片本身的画面内容、光影氛围，以及下方通过 K-Means 聚类提取出的主色卡数据，完成专业且富有美感的色彩解析。\n\n"
-        f"提取色卡：\n{palette_summary}\n\n{_JSON_SPEC}"
-    )
 
     body = {
         "model": get_ai_model_name(),
@@ -226,14 +239,14 @@ async def analyze_scene_colors(
                 "role": "user",
                 "content": [
                     {"type": "input_image", "image_url": data_url},
-                    {"type": "input_text", "text": prompt},
+                    {"type": "input_text", "text": _build_prompt(n_colors)},
                 ],
             }
         ],
     }
 
     try:
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(
                 _get_responses_url(),
                 headers={
@@ -252,7 +265,23 @@ async def analyze_scene_colors(
     raw_text = _extract_output_text(payload)
     if not raw_text:
         raise AiAnalysisError("火山引擎未返回有效的分析结果，请稍后重试。")
+
     try:
-        return _parse_insight_json(raw_text), None
+        data = _parse_json_object(raw_text)
+        raw_colors = data.get("colors") or data.get("palette") or []
+        palette = normalize_ai_palette(raw_colors, max_colors=n_colors)
+        insight = AiInsightData.model_validate(data)
     except Exception as exc:
-        raise AiAnalysisError("火山引擎返回的结构化数据格式解析失败，请稍后重试。") from exc
+        raise AiAnalysisError("火山引擎返回的结构化色卡数据解析失败，请稍后重试。") from exc
+
+    if palette:
+        return palette, insight, "volcengine-ark", None
+
+    # Safety fallback if Ark returned valid insight but empty colors
+    fallback_palette = await asyncio.to_thread(extract_palette, image_bytes, n_colors)
+    return (
+        fallback_palette,
+        insight,
+        "local-kmeans",
+        "火山方舟未返回可解析色值列表，已使用本地算法补齐主色卡。",
+    )

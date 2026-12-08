@@ -4,8 +4,9 @@ from pydantic import BaseModel, Field
 
 
 class ColorSwatch(BaseModel):
-    """Single dominant color extracted from the uploaded scene image."""
+    """Single representative color extracted from the uploaded scene image."""
 
+    name: str = Field(default="", description="Chinese descriptive color name, e.g. 暖陶红")
     hex: str = Field(..., description="Uppercase hex color code, e.g. #B85D3B")
     rgb: list[int] = Field(..., description="RGB channel values [R, G, B]")
     ratio: float = Field(..., description="Normalized dominance ratio between 0.0 and 1.0")
@@ -22,7 +23,7 @@ class VideoSearchQueries(BaseModel):
 
 
 class AiInsightData(BaseModel):
-    """Structured multimodal color aesthetic analysis returned by Gemini or local fallback."""
+    """Structured multimodal color aesthetic analysis returned by Volcengine Ark or local fallback."""
 
     palette_name: str = Field(..., description="4-10 Chinese character poetic palette name")
     palette_name_en: str = Field(..., description="Concise English subtitle for the palette")
@@ -60,13 +61,17 @@ class SceneAnalysisResponse(BaseModel):
     """Full response returned by POST /api/analyze."""
 
     palette: list[ColorSwatch]
+    palette_source: str = Field(
+        default="volcengine-ark",
+        description="Color extraction engine: volcengine-ark or local-kmeans",
+    )
     insight: AiInsightData
     videos: VideoFeedData
     warnings: list[str] = Field(default_factory=list)
 
 
 class PaletteOnlyResponse(BaseModel):
-    """Fast color-extraction-only response returned by POST /api/palette."""
+    """Fast local color-extraction-only response returned by POST /api/palette."""
 
     palette: list[ColorSwatch]
 

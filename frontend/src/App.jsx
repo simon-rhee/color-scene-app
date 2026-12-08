@@ -46,14 +46,14 @@ export default function App() {
     });
     setErrorMsg('');
     setIsLoading(true);
-    setLoadingStage('正在聚类提取主色卡…');
+    setLoadingStage('正在调用火山方舟多模态识别场景色值…');
 
     const timer1 = window.setTimeout(() => {
-      setLoadingStage('正在解析色彩美学与情绪氛围…');
-    }, 900);
+      setLoadingStage('正在解析精确 RGB 色值与美学氛围…');
+    }, 3500);
     const timer2 = window.setTimeout(() => {
-      setLoadingStage('正在并发检索跨领域灵感视频…');
-    }, 2100);
+      setLoadingStage('即将通过 RGB 渲染色卡并匹配灵感视频…');
+    }, 12000);
 
     try {
       const formData = new FormData();
@@ -185,7 +185,12 @@ export default function App() {
 
         {analysisResult && (
           <>
-            <PaletteCard palette={analysisResult.palette} />
+            <PaletteCard
+              palette={analysisResult.palette}
+              paletteSource={analysisResult.palette_source}
+              insight={analysisResult.insight}
+              previewUrl={previewUrl}
+            />
             <AiInsight insight={analysisResult.insight} />
             <VideoFeed
               videos={analysisResult.videos}
