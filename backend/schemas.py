@@ -75,6 +75,6 @@ class HealthResponse(BaseModel):
     """Service configuration & readiness status returned by GET /api/health."""
 
     status: str
-    gemini_configured: bool
+    ai_configured: bool
     pexels_configured: bool
     model: str

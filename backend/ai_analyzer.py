@@ -1,11 +1,14 @@
-"""Google Gemini multimodal color aesthetic analysis module with deterministic local fallback."""
+"""火山引擎方舟 (Volcengine Ark) 多模态色彩美学分析模块，带本地确定性降级。"""
 
 from __future__ import annotations
 
+import base64
 import colorsys
+import json
 import os
-from google import genai
-from google.genai import types
+import re
+
+import httpx
 
 try:
     from .color_extractor import prepare_image_for_gemini
@@ -15,23 +18,31 @@ except ImportError:  # pragma: no cover
     from schemas import AiInsightData, ColorSwatch, VideoSearchQueries
 
 
-GEMINI_UNCONFIGURED_WARNING = (
-    "当前未配置 GEMINI_API_KEY，已启用本地色彩学引擎生成基础解读；"
-    "在 backend/.env 中填入密钥即可激活 Gemini 2.5 Flash 多模态解析。"
+DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+DEFAULT_ARK_MODEL = "doubao-seed-evolving"
+
+AI_UNCONFIGURED_WARNING = (
+    "当前未配置 ARK_API_KEY，已启用本地色彩学引擎生成基础解读；"
+    "在 backend/.env 中填入密钥即可激活火山引擎豆包多模态解析。"
 )
 
 
 class AiAnalysisError(RuntimeError):
-    """Raised when a configured Gemini API call fails."""
+    """Raised when a configured Ark API call fails."""
 
 
-def get_gemini_model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+def get_ai_model_name() -> str:
+    return os.getenv("ARK_MODEL", DEFAULT_ARK_MODEL).strip() or DEFAULT_ARK_MODEL
 
 
-def is_gemini_configured() -> bool:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    return bool(api_key) and api_key != "your_gemini_api_key_here"
+def _get_responses_url() -> str:
+    base = os.getenv("ARK_BASE_URL", DEFAULT_ARK_BASE_URL).strip().rstrip("/")
+    return f"{base or DEFAULT_ARK_BASE_URL}/responses"
+
+
+def is_ai_configured() -> bool:
+    api_key = os.getenv("ARK_API_KEY", "").strip()
+    return bool(api_key) and api_key != "your_ark_api_key_here"
 
 
 def _describe_hue_en_and_zh(rgb: list[int]) -> tuple[str, str, bool]:
@@ -64,14 +75,13 @@ def _describe_hue_en_and_zh(rgb: list[int]) -> tuple[str, str, bool]:
 
 
 def _build_local_color_insight(palette: list[ColorSwatch]) -> AiInsightData:
-    """Deterministic HSV color-harmony analyzer used when GEMINI_API_KEY is not configured."""
+    """Deterministic HSV color-harmony analyzer used when ARK_API_KEY is not configured."""
     primary = palette[0]
     secondary = palette[1] if len(palette) > 1 else primary
     accent = palette[-1]
 
-    primary_en, primary_zh, primary_warm = _describe_hue_en_and_zh(primary.rgb)
-    secondary_en, secondary_zh, secondary_warm = _describe_hue_en_and_zh(secondary.rgb)
-    accent_en, accent_zh, _ = _describe_hue_en_and_zh(accent.rgb)
+    primary_en, primary_zh, _ = _describe_hue_en_and_zh(primary.rgb)
+    secondary_en, secondary_zh, _ = _describe_hue_en_and_zh(secondary.rgb)
 
     hsv_list = [colorsys.rgb_to_hsv(*(c / 255.0 for c in s.rgb)) for s in palette]
     avg_sat = sum(item[1] for item in hsv_list) / len(hsv_list)
@@ -118,13 +128,11 @@ def _build_local_color_insight(palette: list[ColorSwatch]) -> AiInsightData:
         f"辅以 {secondary.hex}（{secondary.percentage}%）构建色彩骨架，并以 {accent.hex} 点亮局部焦点。"
         f"{tone_desc}，{sat_desc}且{contrast_desc}，展现出极具电影感与生活美学的色阶关系。"
     )
-
     application_tips = (
         f"穿搭建议以 {primary.hex} 与 {secondary.hex} 作为大面积外搭或棉麻面料基底，"
         f"用少量 {accent.hex} 配饰提亮重心；空间或平面设计中可保留 60% 浅中性底色，"
         "结合哑光石材、木质或织物纹理放大该配色的自然呼吸感。"
     )
-
     search_queries = VideoSearchQueries(
         fashion=f"{primary_en} aesthetic fashion outfit",
         nature=f"{primary_en} landscape scenery",
@@ -142,68 +150,109 @@ def _build_local_color_insight(palette: list[ColorSwatch]) -> AiInsightData:
     )
 
 
+def _extract_output_text(payload: dict) -> str:
+    """Pull the assistant text out of an Ark /responses payload."""
+    direct = payload.get("output_text")
+    if isinstance(direct, str) and direct.strip():
+        return direct
+
+    chunks: list[str] = []
+    for item in payload.get("output") or []:
+        if not isinstance(item, dict) or item.get("type") != "message":
+            continue
+        for part in item.get("content") or []:
+            if isinstance(part, dict) and part.get("type") in ("output_text", "text"):
+                text = part.get("text")
+                if isinstance(text, str):
+                    chunks.append(text)
+    return "".join(chunks)
+
+
+def _parse_insight_json(raw_text: str) -> AiInsightData:
+    text = raw_text.strip()
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1).strip()
+    if not text.startswith("{"):
+        start, end = text.find("{"), text.rfind("}")
+        if start != -1 and end > start:
+            text = text[start : end + 1]
+    return AiInsightData.model_validate(json.loads(text))
+
+
+_JSON_SPEC = """请只输出一个 JSON 对象（不要 Markdown 代码块、不要任何额外说明），字段如下：
+{
+  "palette_name": "4-10 个中文字符的诗意色卡名称",
+  "palette_name_en": "2-5 个单词的英文副标题",
+  "mood_tags": ["3-5 个 2-5 字的中文情绪氛围标签"],
+  "harmony_type": "色彩和谐类型，如 冷暖互补调、低饱和大地调、邻近色过渡",
+  "aesthetic_summary": "80-150 字中文美学解读：主辅色层级、光线质感、情绪氛围",
+  "application_tips": "60-110 字中文跨领域搭配建议：时尚穿搭、空间软装或平面配色比例",
+  "search_queries": {
+    "fashion": "2-4 个英文词，匹配该色调的时尚穿搭视频关键词",
+    "nature": "2-4 个英文词，匹配该色调的自然风光视频关键词",
+    "design": "2-4 个英文词，匹配该色调的空间/室内/平面设计视频关键词"
+  }
+}
+search_queries 中不要包含 # 号或 HEX 代码。"""
+
+
 async def analyze_scene_colors(
     image_bytes: bytes,
     palette: list[ColorSwatch],
 ) -> tuple[AiInsightData, str | None]:
-    """Analyze the image and extracted palette using Gemini 2.5 Flash or deterministic local fallback."""
-    if not is_gemini_configured():
-        return _build_local_color_insight(palette), GEMINI_UNCONFIGURED_WARNING
+    """Analyze the image and palette via Volcengine Ark, or fall back to the local engine."""
+    if not is_ai_configured():
+        return _build_local_color_insight(palette), AI_UNCONFIGURED_WARNING
 
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = get_gemini_model_name()
+    api_key = os.getenv("ARK_API_KEY", "").strip()
     jpeg_bytes, mime_type = prepare_image_for_gemini(image_bytes)
+    data_url = f"data:{mime_type};base64,{base64.b64encode(jpeg_bytes).decode('ascii')}"
 
     palette_summary = "\n".join(
         f"- {idx + 1}. {swatch.hex} (RGB {swatch.rgb}, 占比 {swatch.percentage}%)"
         for idx, swatch in enumerate(palette)
     )
-
     prompt = (
         "你是一位兼具色彩心理学、时尚造型与空间/平面设计背景的资深视觉艺术总监。\n"
         "请结合这张场景图片本身的画面内容、光影氛围，以及下方通过 K-Means 聚类提取出的主色卡数据，完成专业且富有美感的色彩解析。\n\n"
-        f"提取色卡：\n{palette_summary}\n\n"
-        "输出要求：\n"
-        "1. palette_name: 4-10 个中文字符的诗意色卡名称。\n"
-        "2. palette_name_en: 简短优雅的英文副标题（2-5 个单词）。\n"
-        "3. mood_tags: 3-5 个简短中文情绪氛围标签（每个 2-5 字）。\n"
-        "4. harmony_type: 色彩和谐类型（如：冷暖互补调、低饱和大地调、邻近色过渡、明暗对比调）。\n"
-        "5. aesthetic_summary: 80-150 字中文美学解读，说明主辅色占比层级、光线质感与情绪氛围。\n"
-        "6. application_tips: 60-110 字中文跨领域搭配建议，涵盖时尚穿搭、空间软装或平面视觉配色比例。\n"
-        "7. search_queries: 生成用于 Pexels 视频检索的 3 组英文关键词（每组 2-4 个英文词，简洁精准，不要包含 # 号或 HEX 代码）：\n"
-        "   - fashion: 匹配该色调与氛围的时尚穿搭/街拍/面料视频关键词\n"
-        "   - nature: 匹配该色调与光影的自然风光/地貌视频关键词\n"
-        "   - design: 匹配该色调的空间建筑/室内陈设/平面艺术设计视频关键词\n"
+        f"提取色卡：\n{palette_summary}\n\n{_JSON_SPEC}"
     )
 
-    try:
-        async with genai.Client(api_key=api_key).aio as aclient:
-            response = await aclient.models.generate_content(
-                model=model_name,
-                contents=[
-                    types.Part.from_bytes(data=jpeg_bytes, mime_type=mime_type),
-                    prompt,
+    body = {
+        "model": get_ai_model_name(),
+        "input": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "input_image", "image_url": data_url},
+                    {"type": "input_text", "text": prompt},
                 ],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=AiInsightData,
-                    temperature=0.4,
-                ),
+            }
+        ],
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            resp = await client.post(
+                _get_responses_url(),
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=body,
             )
+            resp.raise_for_status()
+            payload = resp.json()
     except Exception as exc:
-        raise AiAnalysisError("Gemini 多模态色彩解析服务暂时不可用，请检查 GEMINI_API_KEY 或网络连接。") from exc
+        raise AiAnalysisError(
+            "火山引擎多模态色彩解析服务暂时不可用，请检查 ARK_API_KEY、模型名称或网络连接。"
+        ) from exc
 
-    parsed = getattr(response, "parsed", None)
-    if isinstance(parsed, AiInsightData):
-        return parsed, None
-    if isinstance(parsed, dict):
-        return AiInsightData.model_validate(parsed), None
-
-    raw_text = getattr(response, "text", None)
-    if raw_text:
-        try:
-            return AiInsightData.model_validate_json(raw_text), None
-        except Exception as exc:
-            raise AiAnalysisError("Gemini 返回的结构化数据格式解析失败，请稍后重试。") from exc
-
-    raise AiAnalysisError("Gemini 未返回有效的分析结果，请稍后重试。")
+    raw_text = _extract_output_text(payload)
+    if not raw_text:
+        raise AiAnalysisError("火山引擎未返回有效的分析结果，请稍后重试。")
+    try:
+        return _parse_insight_json(raw_text), None
+    except Exception as exc:
+        raise AiAnalysisError("火山引擎返回的结构化数据格式解析失败，请稍后重试。") from exc

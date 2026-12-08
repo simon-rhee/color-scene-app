@@ -19,8 +19,8 @@ load_dotenv(BACKEND_DIR / ".env")
 from ai_analyzer import (  # noqa: E402
     AiAnalysisError,
     analyze_scene_colors,
-    get_gemini_model_name,
-    is_gemini_configured,
+    get_ai_model_name,
+    is_ai_configured,
 )
 from color_extractor import InvalidImageError, extract_palette  # noqa: E402
 from schemas import HealthResponse, PaletteOnlyResponse, SceneAnalysisResponse  # noqa: E402
@@ -62,9 +62,9 @@ async def _read_validated_image_bytes(file: UploadFile) -> bytes:
 async def health_check() -> HealthResponse:
     return HealthResponse(
         status="ok",
-        gemini_configured=is_gemini_configured(),
+        ai_configured=is_ai_configured(),
         pexels_configured=is_pexels_configured(),
-        model=get_gemini_model_name(),
+        model=get_ai_model_name(),
     )
 
 

@@ -145,7 +145,7 @@ export default function App() {
           </div>
 
           <span className="hidden sm:inline-flex items-center rounded-md border border-stone-line bg-ivory px-2.5 py-1 font-mono text-[11px] text-graphite">
-            MVP · Gemini 2.5 Flash + Pexels
+            MVP · Doubao Seed + Pexels
           </span>
         </div>
       </header>
@@ -201,8 +201,8 @@ export default function App() {
           <span>ColorScene 阶段一 MVP · Mobile-First Color & Video Inspiration</span>
           {health && (
             <span className="font-mono">
-              API: {health.status} · Gemini:{' '}
-              {health.gemini_configured ? 'Ready' : 'Local Fallback'} · Pexels:{' '}
+              API: {health.status} · AI:{' '}
+              {health.ai_configured ? 'Ready' : 'Local Fallback'} · Pexels:{' '}
               {health.pexels_configured ? 'Ready' : 'Key Required'}
             </span>
           )}
