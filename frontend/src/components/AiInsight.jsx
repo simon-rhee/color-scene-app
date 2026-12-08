@@ -1,6 +1,49 @@
-import { Compass, Layers, Sparkles } from 'lucide-react';
+import { Compass, Layers, Loader2, Sparkles } from 'lucide-react';
 
-export default function AiInsight({ insight }) {
+export default function AiInsight({ insight, isLoading = false, modelName = '' }) {
+  if (isLoading && !insight) {
+    return (
+      <section
+        id="ai-insight-loading"
+        aria-label="正在加载 AI 色彩美学解读"
+        className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-5 sm:p-7 shadow-[0_1px_3px_rgba(25,24,22,0.04)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-line pb-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-terracotta">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>
+              火山方舟 {modelName || 'doubao-seed-evolving'} 正在异步深度解析色值与美学氛围…
+            </span>
+          </div>
+          <span className="rounded-md border border-stone-line bg-paper px-2.5 py-1 font-mono text-[11px] text-muted">
+            ASYNC AI INSIGHT
+          </span>
+        </div>
+
+        <div className="mt-5 space-y-3 animate-pulse">
+          <div className="h-6 w-48 rounded-lg bg-stone-soft" />
+          <div className="flex gap-2">
+            <div className="h-6 w-20 rounded-full bg-stone-soft" />
+            <div className="h-6 w-24 rounded-full bg-stone-soft" />
+            <div className="h-6 w-20 rounded-full bg-stone-soft" />
+          </div>
+          <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
+            <div className="space-y-2">
+              <div className="h-3.5 w-full rounded bg-stone-soft" />
+              <div className="h-3.5 w-5/6 rounded bg-stone-soft" />
+              <div className="h-3.5 w-3/4 rounded bg-stone-soft" />
+            </div>
+            <div className="space-y-2">
+              <div className="h-3.5 w-full rounded bg-stone-soft" />
+              <div className="h-3.5 w-4/5 rounded bg-stone-soft" />
+              <div className="h-3.5 w-2/3 rounded bg-stone-soft" />
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (!insight) {
     return null;
   }

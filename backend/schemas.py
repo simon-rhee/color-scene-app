@@ -70,6 +70,25 @@ class SceneAnalysisResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class SceneInsightResponse(BaseModel):
+    """Volcengine Ark RGB color extraction & aesthetic critique returned by POST /api/insight."""
+
+    palette: list[ColorSwatch]
+    palette_source: str = Field(
+        default="volcengine-ark",
+        description="Color extraction engine: volcengine-ark or local-kmeans",
+    )
+    insight: AiInsightData
+    warnings: list[str] = Field(default_factory=list)
+
+
+class VideoSearchResponse(BaseModel):
+    """Concurrent multi-domain Pexels video search result returned by POST /api/videos/search."""
+
+    videos: VideoFeedData
+    warnings: list[str] = Field(default_factory=list)
+
+
 class PaletteOnlyResponse(BaseModel):
     """Fast local color-extraction-only response returned by POST /api/palette."""
 

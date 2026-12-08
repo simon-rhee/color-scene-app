@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ExternalLink, Film, Pause, Play, Sparkles } from 'lucide-react';
+import { ExternalLink, Film, Loader2, Pause, Play, Sparkles } from 'lucide-react';
 
 const DOMAIN_TABS = [
   { id: 'fashion', label: '时尚穿搭', subtitle: 'Fashion & Styling' },
@@ -129,15 +129,17 @@ function VideoCard({ item }) {
 export default function VideoFeed({
   videos,
   searchQueries,
+  isLoading = false,
+  waitingForInsight = false,
   pexelsConfigured = true,
 }) {
   const [activeTab, setActiveTab] = useState('fashion');
 
-  if (!videos) {
+  if (!videos && !isLoading && !waitingForInsight) {
     return null;
   }
 
-  const currentItems = videos[activeTab] || [];
+  const currentItems = videos?.[activeTab] || [];
   const activeQuery = searchQueries?.[activeTab] || '';
 
   return (
@@ -155,10 +157,17 @@ export default function VideoFeed({
           </h2>
         </div>
 
-        {activeQuery && (
+        {activeQuery ? (
           <span className="rounded-lg border border-stone-line bg-paper px-2.5 py-1 font-mono text-[11px] text-graphite">
             Query: {activeQuery}
           </span>
+        ) : (
+          (isLoading || waitingForInsight) && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-stone-line bg-paper px-2.5 py-1 text-[11px] text-terracotta">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>{waitingForInsight ? '等待生成跨领域检索词…' : '正在并发检索 Pexels 视频…'}</span>
+            </span>
+          )
         )}
       </div>
 
@@ -170,7 +179,7 @@ export default function VideoFeed({
       >
         {DOMAIN_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
-          const count = (videos[tab.id] || []).length;
+          const count = (videos?.[tab.id] || []).length;
           return (
             <button
               key={tab.id}
@@ -200,8 +209,28 @@ export default function VideoFeed({
         })}
       </div>
 
-      {/* Video grid or graceful empty state */}
-      {currentItems.length > 0 ? (
+      {/* Async loading skeleton, video grid, or graceful empty state */}
+      {isLoading || waitingForInsight ? (
+        <div
+          id="video-feed-loading"
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 animate-pulse"
+        >
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="overflow-hidden rounded-xl border border-stone-line bg-paper/70"
+            >
+              <div className="aspect-[4/3] w-full bg-stone-soft" />
+              <div className="flex items-center justify-between bg-ivory px-3 py-3">
+                <div className="h-3 w-24 rounded bg-stone-soft" />
+                <div className="h-3 w-12 rounded bg-stone-soft" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : currentItems.length > 0 ? (
         <div
           role="tabpanel"
           aria-labelledby={`tab-${activeTab}`}

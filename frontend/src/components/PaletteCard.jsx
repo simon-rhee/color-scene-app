@@ -207,6 +207,7 @@ async function renderPaletteCardPng({ palette, insight, previewUrl }) {
 export default function PaletteCard({
   palette,
   paletteSource = 'volcengine-ark',
+  isRefining = false,
   insight,
   previewUrl,
 }) {
@@ -261,8 +262,9 @@ export default function PaletteCard({
     }
   };
 
-  const sourceLabel =
-    paletteSource === 'volcengine-ark'
+  const sourceLabel = isRefining
+    ? 'INSTANT PREVIEW · 火山方舟精修 RGB 色值中…'
+    : paletteSource === 'volcengine-ark'
       ? 'VOLCENGINE ARK · RGB RENDERED'
       : 'LOCAL FALLBACK · RGB RENDERED';
 
@@ -273,8 +275,11 @@ export default function PaletteCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
-            {sourceLabel}
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
+            {isRefining && (
+              <span className="h-1.5 w-1.5 rounded-full bg-terracotta animate-pulse" />
+            )}
+            <span>{sourceLabel}</span>
           </span>
           <h2 className="mt-0.5 font-serif text-lg sm:text-xl font-semibold text-ink">
             场景 RGB 制作色卡
