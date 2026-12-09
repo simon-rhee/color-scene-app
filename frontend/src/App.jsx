@@ -33,6 +33,8 @@ export default function App() {
   const [settings, setSettings] = useState(() => loadSettings());
   const [activeView, setActiveView] = useState('capture'); // 'capture' | 'palette' | 'douyin' | 'settings'
 
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [hasAnalyzedCurrent, setHasAnalyzedCurrent] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [palette, setPalette] = useState(null);
   const [paletteSource, setPaletteSource] = useState('local-kmeans');
@@ -108,7 +110,34 @@ export default function App() {
     setSelectedAccentIndex(idx);
   };
 
+  const handleStagePhoto = (file) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    ++runIdRef.current;
+
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return objectUrl;
+    });
+    setSelectedFile(file);
+    setHasAnalyzedCurrent(false);
+    setErrorMsg('');
+    setWarnings([]);
+    setPalette(null);
+    setSelectedAccentIndex(null);
+    setPaletteSource('local-kmeans');
+    setInsight(null);
+    setVideos(null);
+    setIsPaletteLoading(false);
+    setIsInsightLoading(false);
+    setIsVideosLoading(false);
+    setActiveView('capture');
+  };
+
   const runAnalysis = async (file) => {
+    if (!file) return;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -116,12 +145,7 @@ export default function App() {
     abortControllerRef.current = controller;
     const currentRunId = ++runIdRef.current;
 
-    const objectUrl = URL.createObjectURL(file);
-    setPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return objectUrl;
-    });
-
+    setHasAnalyzedCurrent(true);
     setErrorMsg('');
     setWarnings([]);
     setPalette(null);
@@ -207,6 +231,12 @@ export default function App() {
     }
   };
 
+  const handleStartAnalysis = () => {
+    if (selectedFile) {
+      runAnalysis(selectedFile);
+    }
+  };
+
   const handleTrySample = async () => {
     try {
       setErrorMsg('');
@@ -218,7 +248,7 @@ export default function App() {
       const sampleFile = new File([blob], 'sample-scene.jpg', {
         type: blob.type || 'image/jpeg',
       });
-      await runAnalysis(sampleFile);
+      handleStagePhoto(sampleFile);
     } catch (err) {
       setErrorMsg(err.message || '示例图片读取失败。');
     }
@@ -318,9 +348,13 @@ export default function App() {
           <div className="space-y-5 animate-fade-up">
             <ImageUploader
               previewUrl={previewUrl}
+              fileName={selectedFile?.name || ''}
               isLoading={isImageScanning}
-              loadingStage="正在读取场景并启动异步色彩分析…"
-              onSelectFile={runAnalysis}
+              isAnalyzing={isInsightLoading}
+              hasAnalyzed={hasAnalyzedCurrent}
+              loadingStage="正在上传照片并启动异步色彩分析…"
+              onSelectFile={handleStagePhoto}
+              onStartAnalysis={handleStartAnalysis}
               onTrySample={handleTrySample}
             />
 
