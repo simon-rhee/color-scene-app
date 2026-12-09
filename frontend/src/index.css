@@ -1,44 +1,76 @@
 @import "tailwindcss";
 
+:root {
+  --theme-canvas: #f6f4ef;
+  --theme-surface: #fdfcf9;
+  --theme-surface-soft: #ede9e0;
+  --theme-border: #e5e0d5;
+  --theme-accent: #b85d3b;
+  --theme-accent-ink: #fdfcf9;
+  --theme-accent-soft: rgba(184, 93, 59, 0.13);
+  --theme-secondary: #768a70;
+  --theme-wash-1: rgba(184, 93, 59, 0.12);
+  --theme-wash-2: rgba(118, 138, 112, 0.08);
+}
+
 @theme {
   --font-serif: "Noto Serif SC", Georgia, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-paper: #f6f4ef;
-  --color-ivory: #fdfcf9;
-  --color-stone-line: #e5e0d5;
-  --color-stone-soft: #ede9e0;
+  --color-paper: var(--theme-canvas);
+  --color-ivory: var(--theme-surface);
+  --color-stone-line: var(--theme-border);
+  --color-stone-soft: var(--theme-surface-soft);
   --color-ink: #191816;
   --color-graphite: #57534e;
-  --color-muted: #8a847c;
-  --color-terracotta: #b85d3b;
+  --color-muted: #78726a;
+  --color-terracotta: var(--theme-accent);
+  --color-accent: var(--theme-accent);
+  --color-accent-ink: var(--theme-accent-ink);
+  --color-secondary: var(--theme-secondary);
 }
 
 @layer base {
   html {
-    background-color: var(--color-paper);
+    background-color: var(--theme-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+    transition: background-color 500ms ease, color 350ms ease;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: var(--color-paper);
+    background-color: var(--theme-canvas);
     position: relative;
     overflow-x: hidden;
+    transition: background-color 500ms ease;
   }
+}
+
+.theme-surface-transition {
+  transition: background-color 450ms ease, border-color 450ms ease, color 350ms ease;
+}
+
+.btn-theme-primary {
+  background-color: var(--theme-accent);
+  color: var(--theme-accent-ink);
+  transition: background-color 400ms ease, color 300ms ease, opacity 180ms ease, transform 150ms ease;
+}
+
+.btn-theme-primary:hover {
+  opacity: 0.92;
 }
 
 .paper-grain-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 50;
+  z-index: 40;
   opacity: 0.025;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
@@ -68,7 +100,7 @@
 }
 
 .animate-fade-up {
-  animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

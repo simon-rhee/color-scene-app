@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { Check, Copy, Download } from 'lucide-react';
+import { Check, Copy, Download, Paintbrush } from 'lucide-react';
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
@@ -213,6 +213,8 @@ export default function PaletteCard({
   isRefining = false,
   insight,
   previewUrl,
+  activeAccentIndex = 0,
+  onSelectThemeColor,
 }) {
   const [copiedHex, setCopiedHex] = useState(null);
   const [copiedAll, setCopiedAll] = useState(false);
@@ -292,7 +294,7 @@ export default function PaletteCard({
   return (
     <section
       aria-label="提取的主色卡"
-      className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)]"
+      className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -312,9 +314,9 @@ export default function PaletteCard({
             <span
               id="copy-hex-toast"
               role="status"
-              className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-mono text-[11px] text-ivory"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] btn-theme-primary"
             >
-              <Check className="h-3 w-3 text-emerald-300" />
+              <Check className="h-3 w-3" />
               <span>已复制 {copiedHex}</span>
             </span>
           )}
@@ -323,7 +325,7 @@ export default function PaletteCard({
             id="btn-copy-all-hex"
             type="button"
             onClick={handleCopyAll}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-stone-line bg-paper px-3 py-1 text-xs font-medium text-ink transition hover:border-ink/40 active:scale-[0.98] cursor-pointer"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-stone-line bg-paper px-3 py-1 text-xs font-medium text-ink transition hover:border-terracotta/50 active:scale-[0.98] cursor-pointer"
           >
             {copiedAll ? (
               <>
@@ -343,7 +345,7 @@ export default function PaletteCard({
             type="button"
             disabled={isExporting}
             onClick={handleExportPng}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-ink px-3 py-1 text-xs font-medium text-ivory transition hover:bg-ink/90 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium btn-theme-primary active:scale-[0.98] disabled:opacity-50 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{isExporting ? '正在生成…' : '下载 RGB 色卡图'}</span>
@@ -383,68 +385,91 @@ export default function PaletteCard({
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3">
         {palette.map((swatch, index) => {
           const isCopied = copiedHex === swatch.hex;
+          const isThemeAccent = activeAccentIndex === index;
           const rgbCss = toRgbCss(swatch.rgb);
           const rgbText = swatch.rgb.join(', ');
           return (
-            <button
+            <div
               key={swatch.hex + index}
-              id={`swatch-btn-${index}`}
-              type="button"
-              onClick={() => handleCopySingle(swatch.hex)}
-              className={`group flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-200 active:scale-[0.97] cursor-pointer ${
-                isCopied
-                  ? 'border-ink ring-1 ring-ink/30 shadow-sm'
-                  : 'border-stone-line bg-paper/60 hover:border-ink/40 hover:-translate-y-0.5'
+              className={`group flex flex-col overflow-hidden rounded-xl border transition-all duration-200 ${
+                isThemeAccent
+                  ? 'border-terracotta ring-1 ring-terracotta/40 shadow-sm'
+                  : isCopied
+                    ? 'border-ink ring-1 ring-ink/30 shadow-sm'
+                    : 'border-stone-line bg-paper/60 hover:border-ink/40 hover:-translate-y-0.5'
               } ${index === 0 ? 'col-span-2 sm:col-span-1' : ''}`}
             >
-              <div
-                style={{ backgroundColor: rgbCss }}
-                className="relative flex h-20 sm:h-24 w-full items-end justify-between p-2.5"
+              <button
+                id={`swatch-btn-${index}`}
+                type="button"
+                onClick={() => handleCopySingle(swatch.hex)}
+                className="flex flex-col text-left cursor-pointer active:scale-[0.98]"
               >
-                <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium backdrop-blur-xs ${
-                    swatch.is_light
-                      ? 'bg-ink/10 text-ink'
-                      : 'bg-ivory/15 text-ivory'
-                  }`}
+                <div
+                  style={{ backgroundColor: rgbCss }}
+                  className="relative flex h-20 sm:h-24 w-full items-end justify-between p-2.5"
                 >
-                  {swatch.percentage}%
-                </span>
-
-                <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
-                    swatch.is_light
-                      ? 'bg-ivory/70 text-ink'
-                      : 'bg-ink/35 text-ivory'
-                  } ${isCopied ? 'scale-105' : 'opacity-85 group-hover:opacity-100'}`}
-                >
-                  {isCopied ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                </span>
-              </div>
-
-              <div className="bg-ivory px-2.5 py-2.5">
-                {swatch.name && (
-                  <p className="truncate text-xs font-medium text-ink">
-                    {swatch.name}
-                  </p>
-                )}
-                <div className="mt-0.5 flex items-center justify-between gap-1">
-                  <span className="font-mono text-xs sm:text-[13px] font-medium tracking-tight text-ink">
-                    {swatch.hex}
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium backdrop-blur-xs ${
+                      swatch.is_light
+                        ? 'bg-ink/10 text-ink'
+                        : 'bg-ivory/15 text-ivory'
+                    }`}
+                  >
+                    {swatch.percentage}%
                   </span>
-                  <span className="text-[10px] text-terracotta font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                    {isCopied ? '已复制' : '复制'}
+
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
+                      swatch.is_light
+                        ? 'bg-ivory/70 text-ink'
+                        : 'bg-ink/35 text-ivory'
+                    } ${isCopied ? 'scale-105' : 'opacity-85 group-hover:opacity-100'}`}
+                  >
+                    {isCopied ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
                   </span>
                 </div>
-                <p className="mt-0.5 font-mono text-[10px] text-muted">
-                  RGB({rgbText})
-                </p>
-              </div>
-            </button>
+
+                <div className="bg-ivory px-2.5 pt-2.5 pb-1.5">
+                  {swatch.name && (
+                    <p className="truncate text-xs font-medium text-ink">
+                      {swatch.name}
+                    </p>
+                  )}
+                  <div className="mt-0.5 flex items-center justify-between gap-1">
+                    <span className="font-mono text-xs sm:text-[13px] font-medium tracking-tight text-ink">
+                      {swatch.hex}
+                    </span>
+                    <span className="text-[10px] text-terracotta font-medium opacity-0 group-hover:opacity-100 transition-opacity">
+                      {isCopied ? '已复制' : '复制'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-[10px] text-muted">
+                    RGB({rgbText})
+                  </p>
+                </div>
+              </button>
+
+              {onSelectThemeColor && (
+                <button
+                  id={`swatch-theme-btn-${index}`}
+                  type="button"
+                  onClick={() => onSelectThemeColor(index)}
+                  className={`flex items-center justify-center gap-1 border-t border-stone-line px-2 py-1.5 text-[10px] font-medium transition cursor-pointer ${
+                    isThemeAccent
+                      ? 'btn-theme-primary'
+                      : 'bg-paper/70 text-graphite hover:bg-stone-soft hover:text-ink'
+                  }`}
+                >
+                  <Paintbrush className="h-2.5 w-2.5" />
+                  <span>{isThemeAccent ? '当前主题色' : '设为主题色'}</span>
+                </button>
+              )}
+            </div>
           );
         })}
       </div>

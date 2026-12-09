@@ -1,20 +1,38 @@
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 
-const SETTINGS_STORAGE_KEY = 'colorscene_settings_v1';
-const DEFAULT_ARK_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
-const DEFAULT_ARK_MODEL = 'doubao-seed-evolving';
+const DouyinLauncher = registerPlugin('DouyinLauncher');
+
+const SETTINGS_STORAGE_KEY = 'colorscene_settings_v2';
+const DEFAULT_ARK_BASE_URL =
+  (import.meta.env.VITE_DEFAULT_ARK_BASE_URL || 'https://ark.cn-beijing.volces.com/api/v3')
+    .trim()
+    .replace(/\/+$/, '');
+const DEFAULT_ARK_MODEL =
+  (import.meta.env.VITE_DEFAULT_ARK_MODEL || 'doubao-seed-evolving').trim();
+const BUILTIN_DEFAULT_ARK_KEY = (import.meta.env.VITE_DEFAULT_ARK_API_KEY || '').trim();
 
 export function isNativeApp() {
   return Capacitor.isNativePlatform();
 }
 
+export function createDefaultArkProfile() {
+  return {
+    id: 'default-volcengine-ark',
+    name: '默认火山方舟 API',
+    apiKey: BUILTIN_DEFAULT_ARK_KEY,
+    model: DEFAULT_ARK_MODEL,
+    baseUrl: DEFAULT_ARK_BASE_URL,
+    isBuiltIn: true,
+  };
+}
+
 export function loadSettings() {
   const defaultMode = isNativeApp() ? 'direct' : 'backend';
+  const builtIn = createDefaultArkProfile();
   const defaults = {
     mode: defaultMode,
-    arkApiKey: '',
-    arkModel: DEFAULT_ARK_MODEL,
-    arkBaseUrl: DEFAULT_ARK_BASE_URL,
+    activeProfileId: builtIn.id,
+    profiles: [builtIn],
     backendUrl: '',
   };
 
@@ -22,14 +40,37 @@ export function loadSettings() {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
+
+    let profiles = Array.isArray(parsed.profiles) && parsed.profiles.length > 0
+      ? parsed.profiles.map((p) => ({
+          id: String(p.id || `custom-${Date.now()}`),
+          name: String(p.name || '自定义火山方舟 API').trim(),
+          apiKey: String(p.apiKey || '').trim(),
+          model: String(p.model || DEFAULT_ARK_MODEL).trim() || DEFAULT_ARK_MODEL,
+          baseUrl: String(p.baseUrl || DEFAULT_ARK_BASE_URL).trim().replace(/\/+$/, ''),
+          isBuiltIn: Boolean(p.isBuiltIn),
+        }))
+      : [builtIn];
+
+    // Ensure built-in default profile exists and inherits build-time default key if empty
+    const hasBuiltIn = profiles.some((p) => p.id === builtIn.id);
+    if (!hasBuiltIn) {
+      profiles = [builtIn, ...profiles];
+    } else if (BUILTIN_DEFAULT_ARK_KEY) {
+      profiles = profiles.map((p) =>
+        p.id === builtIn.id && !p.apiKey ? { ...p, apiKey: BUILTIN_DEFAULT_ARK_KEY } : p
+      );
+    }
+
+    const activeProfileId = profiles.some((p) => p.id === parsed.activeProfileId)
+      ? parsed.activeProfileId
+      : profiles[0].id;
+
     return {
-      ...defaults,
-      ...parsed,
       mode: parsed.mode === 'direct' || parsed.mode === 'backend' ? parsed.mode : defaultMode,
-      arkModel: (parsed.arkModel || DEFAULT_ARK_MODEL).trim() || DEFAULT_ARK_MODEL,
-      arkBaseUrl: (parsed.arkBaseUrl || DEFAULT_ARK_BASE_URL).trim().replace(/\/+$/, ''),
-      backendUrl: (parsed.backendUrl || '').trim().replace(/\/+$/, ''),
-      arkApiKey: (parsed.arkApiKey || '').trim(),
+      activeProfileId,
+      profiles,
+      backendUrl: String(parsed.backendUrl || '').trim().replace(/\/+$/, ''),
     };
   } catch {
     return defaults;
@@ -37,19 +78,98 @@ export function loadSettings() {
 }
 
 export function saveSettings(next) {
+  const builtIn = createDefaultArkProfile();
+  const profiles =
+    Array.isArray(next.profiles) && next.profiles.length > 0
+      ? next.profiles.map((p) => ({
+          id: String(p.id || `custom-${Date.now()}`),
+          name: String(p.name || '自定义 API').trim(),
+          apiKey: String(p.apiKey || '').trim(),
+          model: String(p.model || DEFAULT_ARK_MODEL).trim() || DEFAULT_ARK_MODEL,
+          baseUrl: String(p.baseUrl || DEFAULT_ARK_BASE_URL).trim().replace(/\/+$/, ''),
+          isBuiltIn: Boolean(p.isBuiltIn),
+        }))
+      : [builtIn];
+
+  const activeProfileId = profiles.some((p) => p.id === next.activeProfileId)
+    ? next.activeProfileId
+    : profiles[0].id;
+
   const cleaned = {
     mode: next.mode === 'direct' ? 'direct' : 'backend',
-    arkApiKey: (next.arkApiKey || '').trim(),
-    arkModel: (next.arkModel || DEFAULT_ARK_MODEL).trim() || DEFAULT_ARK_MODEL,
-    arkBaseUrl: (next.arkBaseUrl || DEFAULT_ARK_BASE_URL).trim().replace(/\/+$/, ''),
-    backendUrl: (next.backendUrl || '').trim().replace(/\/+$/, ''),
+    activeProfileId,
+    profiles,
+    backendUrl: String(next.backendUrl || '').trim().replace(/\/+$/, ''),
   };
+
   try {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(cleaned));
   } catch {
     // Ignore storage quota errors
   }
   return cleaned;
+}
+
+export function getActiveProfile(settings) {
+  const list = settings?.profiles || [];
+  return (
+    list.find((p) => p.id === settings?.activeProfileId) ||
+    list[0] ||
+    createDefaultArkProfile()
+  );
+}
+
+/**
+ * Open Douyin search directly in the installed Douyin Android App (snssdk1128://),
+ * automatically falling back to the Douyin web search URL if Douyin App isn't installed.
+ */
+export async function openInDouyinApp(keyword, webUrl) {
+  const cleanKeyword = (keyword || '色彩搭配灵感').trim();
+  const safeWebUrl =
+    webUrl || `https://www.douyin.com/search/${encodeURIComponent(cleanKeyword)}`;
+  const schemeUrl = `snssdk1128://search?keyword=${encodeURIComponent(cleanKeyword)}`;
+
+  if (isNativeApp()) {
+    try {
+      const result = await DouyinLauncher.openDouyinApp({
+        keyword: cleanKeyword,
+        webUrl: safeWebUrl,
+      });
+      return result || { openedApp: true, fallbackWeb: false };
+    } catch {
+      window.open(safeWebUrl, '_blank', 'noopener,noreferrer');
+      return { openedApp: false, fallbackWeb: true };
+    }
+  }
+
+  // Mobile web fallback: attempt app scheme, or open web version cleanly
+  const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  if (isMobileUa) {
+    window.location.href = schemeUrl;
+    window.setTimeout(() => {
+      window.open(safeWebUrl, '_blank', 'noopener,noreferrer');
+    }, 1100);
+    return { openedApp: true, fallbackWeb: false };
+  }
+
+  window.open(safeWebUrl, '_blank', 'noopener,noreferrer');
+  return { openedApp: false, fallbackWeb: true };
+}
+
+/**
+ * Open Douyin search page in external system browser (Android) or new tab (Web).
+ */
+export async function openInDouyinWeb(webUrl) {
+  if (!webUrl) return;
+  if (isNativeApp()) {
+    try {
+      await DouyinLauncher.openWebUrl({ url: webUrl });
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+  window.open(webUrl, '_blank', 'noopener,noreferrer');
 }
 
 function rgbToHex(r, g, b) {
@@ -147,7 +267,6 @@ export async function extractLocalPaletteFromFile(file, nColors = 5) {
     ];
   }
 
-  // Deterministic K-Means++ style seeding
   const k = Math.min(nColors, pixels.length);
   const centroids = [pixels[Math.floor(pixels.length / 2)].slice()];
   while (centroids.length < k) {
@@ -346,7 +465,7 @@ function buildLocalDouyinFeed(queries, palette, paletteName) {
   const prefix = paletteName || '场景同色系';
   const primaryHex = palette[0]?.hex || '#B85D3B';
   const accentHex = palette[palette.length - 1]?.hex || '#15598F';
-  const pickRgb = (idx) => (palette[idx % palette.length]?.rgb || [184, 93, 59]);
+  const pickRgb = (idx) => palette[idx % palette.length]?.rgb || [184, 93, 59];
   const dyUrl = (kw) => `https://www.douyin.com/search/${encodeURIComponent(kw)}`;
 
   const make = (domain, q, list) =>
@@ -427,10 +546,10 @@ function buildLocalDouyinFeed(queries, palette, paletteName) {
   };
 }
 
-async function postArkResponses(settings, body) {
-  const url = `${settings.arkBaseUrl || DEFAULT_ARK_BASE_URL}/responses`;
+async function postArkResponses(profile, body) {
+  const url = `${profile.baseUrl || DEFAULT_ARK_BASE_URL}/responses`;
   const headers = {
-    Authorization: `Bearer ${settings.arkApiKey}`,
+    Authorization: `Bearer ${profile.apiKey}`,
     'Content-Type': 'application/json',
   };
 
@@ -443,7 +562,7 @@ async function postArkResponses(settings, body) {
       readTimeout: 120000,
     });
     if (resp.status < 200 || resp.status >= 300) {
-      throw new Error(`火山方舟请求失败（HTTP ${resp.status}），请检查 API Key 与模型名称。`);
+      throw new Error(`火山方舟请求失败（HTTP ${resp.status}），请检查当前 API 密钥与模型名称。`);
     }
     return typeof resp.data === 'string' ? JSON.parse(resp.data) : resp.data;
   }
@@ -454,7 +573,7 @@ async function postArkResponses(settings, body) {
     body: JSON.stringify(body),
   });
   if (!resp.ok) {
-    throw new Error(`火山方舟请求失败（HTTP ${resp.status}），请检查 API Key 与模型名称。`);
+    throw new Error(`火山方舟请求失败（HTTP ${resp.status}），请检查当前 API 密钥与模型名称。`);
   }
   return resp.json();
 }
@@ -470,14 +589,16 @@ async function readErrorDetail(response, fallback) {
 }
 
 export async function getServiceHealth(settings) {
+  const profile = getActiveProfile(settings);
   if (settings.mode === 'direct') {
-    const configured = Boolean(settings.arkApiKey && settings.arkApiKey !== 'your_ark_api_key_here');
+    const configured = Boolean(profile.apiKey && profile.apiKey !== 'your_ark_api_key_here');
     return {
       status: 'ok',
       ai_configured: configured,
       douyin_provider: configured ? 'volcengine-ark' : 'local-fallback',
       web_search_enabled: false,
-      model: settings.arkModel || DEFAULT_ARK_MODEL,
+      model: profile.model || DEFAULT_ARK_MODEL,
+      profile_name: profile.name,
       run_mode: 'direct',
     };
   }
@@ -486,7 +607,7 @@ export async function getServiceHealth(settings) {
   const resp = await fetch(`${base}/api/health`);
   if (!resp.ok) return null;
   const data = await resp.json();
-  return { ...data, run_mode: 'backend' };
+  return { ...data, profile_name: 'FastAPI 后端', run_mode: 'backend' };
 }
 
 export async function fetchPreviewPalette(file, settings, signal) {
@@ -508,15 +629,16 @@ export async function fetchPreviewPalette(file, settings, signal) {
 }
 
 export async function fetchSceneInsight(file, settings, signal) {
+  const profile = getActiveProfile(settings);
   if (settings.mode === 'direct') {
     const localPalette = await extractLocalPaletteFromFile(file, 5);
-    if (!settings.arkApiKey || settings.arkApiKey === 'your_ark_api_key_here') {
+    if (!profile.apiKey || profile.apiKey === 'your_ark_api_key_here') {
       return {
         palette: localPalette,
         palette_source: 'local-kmeans',
         insight: buildLocalInsight(localPalette),
         warnings: [
-          '当前尚未在 App 设置中填写火山方舟 ARK_API_KEY，已使用手机端离线 RGB 色彩引擎；点击右上角「设置」填入密钥即可激活火山方舟多模态精修提色与抖音灵感推荐。',
+          '当前所选 API 配置未填写密钥，已使用本地离线 RGB 引擎；可在底部「设置」页编辑或新增自己的火山方舟 API。',
         ],
       };
     }
@@ -538,8 +660,8 @@ export async function fetchSceneInsight(file, settings, signal) {
       '}\n' +
       '要求：colors 必须包含 5 个元素按占比降序，rgb 为 0-255 整数数组且与 hex 一致，percentage 总和为 100。';
 
-    const payload = await postArkResponses(settings, {
-      model: settings.arkModel || DEFAULT_ARK_MODEL,
+    const payload = await postArkResponses(profile, {
+      model: profile.model || DEFAULT_ARK_MODEL,
       reasoning: { effort: 'low' },
       input: [
         {
@@ -589,10 +711,17 @@ export async function fetchSceneInsight(file, settings, signal) {
 }
 
 export async function fetchDouyinRecommendations(reqPayload, settings, signal) {
+  const profile = getActiveProfile(settings);
   if (settings.mode === 'direct') {
-    const { search_queries: queries, palette = [], palette_name: paletteName = '', harmony_type: harmonyType = '', mood_tags: moodTags = [] } = reqPayload;
+    const {
+      search_queries: queries,
+      palette = [],
+      palette_name: paletteName = '',
+      harmony_type: harmonyType = '',
+      mood_tags: moodTags = [],
+    } = reqPayload;
 
-    if (!settings.arkApiKey || settings.arkApiKey === 'your_ark_api_key_here') {
+    if (!profile.apiKey || profile.apiKey === 'your_ark_api_key_here') {
       return {
         videos: buildLocalDouyinFeed(queries, palette, paletteName),
         warnings: [],
@@ -613,8 +742,8 @@ export async function fetchDouyinRecommendations(reqPayload, settings, signal) {
       '要求：fashion、nature、design 各返回 3 条，accent_rgb 从上方提取色卡的 RGB 中选择。';
 
     try {
-      const payload = await postArkResponses(settings, {
-        model: settings.arkModel || DEFAULT_ARK_MODEL,
+      const payload = await postArkResponses(profile, {
+        model: profile.model || DEFAULT_ARK_MODEL,
         reasoning: { effort: 'minimal' },
         input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
       });

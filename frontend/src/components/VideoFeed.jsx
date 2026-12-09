@@ -3,11 +3,13 @@ import {
   Check,
   Clapperboard,
   Copy,
-  ExternalLink,
+  Globe,
   Hash,
   Loader2,
+  Smartphone,
   Sparkles,
 } from 'lucide-react';
+import { openInDouyinApp, openInDouyinWeb } from '../services/colorSceneApi.js';
 
 const DOMAIN_TABS = [
   { id: 'fashion', label: '时尚穿搭', subtitle: 'Fashion & OOTD' },
@@ -35,10 +37,10 @@ function toRgbCss(rgb) {
   if (Array.isArray(rgb) && rgb.length === 3) {
     return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
   }
-  return 'rgb(184, 93, 59)';
+  return 'var(--theme-accent)';
 }
 
-function DouyinCard({ item }) {
+function DouyinCard({ item, onStatusTip }) {
   const [copiedKey, setCopiedKey] = useState(false);
 
   const handleCopyKeyword = async (text) => {
@@ -51,12 +53,23 @@ function DouyinCard({ item }) {
     }
   };
 
+  const handleOpenApp = async () => {
+    const res = await openInDouyinApp(item.search_keyword, item.douyin_url);
+    if (res?.fallbackWeb && onStatusTip) {
+      onStatusTip('未检测到手机抖音 App，已为你打开抖音网页版');
+    }
+  };
+
+  const handleOpenWeb = async () => {
+    await openInDouyinWeb(item.douyin_url);
+  };
+
   const accentCss = toRgbCss(item.accent_rgb);
 
   return (
     <article
       id={`douyin-card-${item.id}`}
-      className="flex flex-col justify-between overflow-hidden rounded-xl border border-stone-line bg-paper/55 transition hover:border-ink/35 hover:shadow-[0_2px_8px_rgba(25,24,22,0.06)]"
+      className="flex flex-col justify-between overflow-hidden rounded-xl border border-stone-line bg-paper/60 transition hover:border-terracotta/60 hover:shadow-[0_2px_10px_rgba(25,24,22,0.06)] theme-surface-transition"
     >
       <div>
         {/* Color-matched top RGB band */}
@@ -103,7 +116,7 @@ function DouyinCard({ item }) {
                   type="button"
                   onClick={() => handleCopyKeyword(tag)}
                   title={`点击复制话题 ${tag}`}
-                  className="inline-flex items-center gap-0.5 rounded-full border border-stone-line bg-ivory px-2 py-0.5 text-[11px] text-graphite transition hover:border-ink/40 hover:text-ink cursor-pointer"
+                  className="inline-flex items-center gap-0.5 rounded-full border border-stone-line bg-ivory px-2 py-0.5 text-[11px] text-graphite transition hover:border-terracotta/50 hover:text-ink cursor-pointer"
                 >
                   <Hash className="h-2.5 w-2.5 text-muted" />
                   <span>{tag.replace(/^#/, '')}</span>
@@ -114,34 +127,45 @@ function DouyinCard({ item }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-stone-line bg-ivory px-3.5 py-2.5">
+      {/* Dual Jump Actions: Douyin Mobile App + Douyin Web + Copy */}
+      <div className="border-t border-stone-line bg-ivory px-3 py-2.5 space-y-2">
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={handleOpenApp}
+            className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium btn-theme-primary cursor-pointer"
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            <span>抖音 App</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenWeb}
+            className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-stone-line bg-paper px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-terracotta/60 cursor-pointer"
+          >
+            <Globe className="h-3.5 w-3.5 text-graphite" />
+            <span>网页版</span>
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => handleCopyKeyword(item.search_keyword)}
-          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-line bg-paper px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-ink/40 cursor-pointer"
+          className="flex w-full min-h-[28px] items-center justify-center gap-1 rounded-lg bg-paper/70 px-2 py-1 text-[11px] text-graphite transition hover:bg-stone-soft/70 hover:text-ink cursor-pointer"
         >
           {copiedKey ? (
             <>
               <Check className="h-3 w-3 text-emerald-700" />
-              <span>已复制搜索词</span>
+              <span>已复制搜索词「{item.search_keyword}」</span>
             </>
           ) : (
             <>
-              <Copy className="h-3 w-3 text-graphite" />
-              <span>复制抖音词</span>
+              <Copy className="h-3 w-3 text-muted" />
+              <span className="truncate">复制词：{item.search_keyword}</span>
             </>
           )}
         </button>
-
-        <a
-          href={item.douyin_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-ink px-3 py-1 text-[11px] font-medium text-ivory transition hover:bg-ink/90"
-        >
-          <span>去抖音看视频</span>
-          <ExternalLink className="h-3 w-3" />
-        </a>
       </div>
     </article>
   );
@@ -154,6 +178,12 @@ export default function VideoFeed({
   waitingForInsight = false,
 }) {
   const [activeTab, setActiveTab] = useState('fashion');
+  const [statusTip, setStatusTip] = useState('');
+
+  const showTip = (msg) => {
+    setStatusTip(msg);
+    window.setTimeout(() => setStatusTip(''), 2600);
+  };
 
   if (!videos && !isLoading && !waitingForInsight) {
     return null;
@@ -168,7 +198,7 @@ export default function VideoFeed({
   return (
     <section
       aria-label="抖音跨领域内容推荐"
-      className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)]"
+      className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition"
     >
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
@@ -181,15 +211,27 @@ export default function VideoFeed({
         </div>
 
         {activeQuery ? (
-          <a
-            href={directDouyinSearchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-line bg-paper px-3 py-1.5 text-xs font-medium text-ink transition hover:border-terracotta/50 hover:text-terracotta"
-          >
-            <span>搜抖音：{activeQuery}</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await openInDouyinApp(activeQuery, directDouyinSearchUrl);
+                if (res?.fallbackWeb) showTip('未检测到抖音 App，已打开网页版');
+              }}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium btn-theme-primary cursor-pointer"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>App 搜：{activeQuery}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openInDouyinWeb(directDouyinSearchUrl)}
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-line bg-paper px-2.5 py-1.5 text-[11px] font-medium text-ink hover:border-terracotta/50 cursor-pointer"
+            >
+              <Globe className="h-3.5 w-3.5 text-graphite" />
+              <span>网页版</span>
+            </button>
+          </div>
         ) : (
           (isLoading || waitingForInsight) && (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-stone-line bg-paper px-2.5 py-1 text-[11px] text-terracotta">
@@ -203,6 +245,15 @@ export default function VideoFeed({
           )
         )}
       </div>
+
+      {statusTip && (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-stone-line bg-paper px-3 py-2 text-xs text-graphite"
+        >
+          {statusTip}
+        </div>
+      )}
 
       {/* 3-tab mobile-friendly switcher */}
       <div
@@ -223,17 +274,13 @@ export default function VideoFeed({
               onClick={() => setActiveTab(tab.id)}
               className={`flex min-h-[42px] flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition cursor-pointer ${
                 isActive
-                  ? 'bg-ink text-ivory shadow-xs'
+                  ? 'btn-theme-primary shadow-xs'
                   : 'text-graphite hover:bg-ivory/80 hover:text-ink'
               }`}
             >
               <span className="truncate">{tab.label}</span>
               {count > 0 && (
-                <span
-                  className={`font-mono text-[10px] ${
-                    isActive ? 'text-ivory/75' : 'text-muted'
-                  }`}
-                >
+                <span className={`font-mono text-[10px] ${isActive ? 'opacity-80' : 'text-muted'}`}>
                   ({count})
                 </span>
               )}
@@ -275,7 +322,7 @@ export default function VideoFeed({
           className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
         >
           {currentItems.map((item) => (
-            <DouyinCard key={item.id} item={item} />
+            <DouyinCard key={item.id} item={item} onStatusTip={showTip} />
           ))}
         </div>
       ) : (
@@ -291,7 +338,7 @@ export default function VideoFeed({
             当前分类暂无抖音推荐内容
           </h3>
           <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-muted">
-            请尝试切换其他分类，或点击上方「搜抖音」按钮直接前往抖音检索该色调灵感。
+            请尝试切换其他分类，或点击上方按钮直接前往抖音 App / 网页版检索该色调灵感。
           </p>
         </div>
       )}

@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Palette, Settings } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Camera,
+  Clapperboard,
+  Paintbrush,
+  Palette,
+} from 'lucide-react';
 import ImageUploader from './components/ImageUploader.jsx';
 import PaletteCard from './components/PaletteCard.jsx';
 import AiInsight from './components/AiInsight.jsx';
 import VideoFeed from './components/VideoFeed.jsx';
-import SettingsModal from './components/SettingsModal.jsx';
+import BottomNav from './components/BottomNav.jsx';
+import SettingsPanel from './components/SettingsPanel.jsx';
 import {
   fetchDouyinRecommendations,
   fetchPreviewPalette,
   fetchSceneInsight,
+  getActiveProfile,
   getServiceHealth,
   loadSettings,
   saveSettings,
 } from './services/colorSceneApi.js';
+import {
+  applyThemeToDocument,
+  computeThemeFromPalette,
+  DEFAULT_THEME,
+  resetDefaultTheme,
+} from './utils/themeEngine.js';
 
 export default function App() {
   const [settings, setSettings] = useState(() => loadSettings());
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeView, setActiveView] = useState('capture'); // 'capture' | 'palette' | 'douyin' | 'settings'
 
   const [previewUrl, setPreviewUrl] = useState(null);
   const [palette, setPalette] = useState(null);
@@ -26,6 +41,9 @@ export default function App() {
   const [warnings, setWarnings] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
   const [health, setHealth] = useState(null);
+
+  const [activeTheme, setActiveTheme] = useState(DEFAULT_THEME);
+  const [selectedAccentIndex, setSelectedAccentIndex] = useState(null);
 
   const [isPaletteLoading, setIsPaletteLoading] = useState(false);
   const [isInsightLoading, setIsInsightLoading] = useState(false);
@@ -66,9 +84,28 @@ export default function App() {
     };
   }, [previewUrl]);
 
+  // Automatically apply extracted RGB palette to the App's UI theme
+  useEffect(() => {
+    if (palette && palette.length > 0) {
+      const nextTheme = computeThemeFromPalette(palette, selectedAccentIndex);
+      applyThemeToDocument(nextTheme);
+      setActiveTheme(nextTheme);
+    }
+  }, [palette, selectedAccentIndex]);
+
   const handleSaveSettings = (nextSettings) => {
     const saved = saveSettings(nextSettings);
     setSettings(saved);
+  };
+
+  const handleResetTheme = () => {
+    setSelectedAccentIndex(null);
+    const base = resetDefaultTheme();
+    setActiveTheme(base);
+  };
+
+  const handleSelectThemeColor = (idx) => {
+    setSelectedAccentIndex(idx);
   };
 
   const runAnalysis = async (file) => {
@@ -88,6 +125,7 @@ export default function App() {
     setErrorMsg('');
     setWarnings([]);
     setPalette(null);
+    setSelectedAccentIndex(null);
     setPaletteSource('local-kmeans');
     setInsight(null);
     setVideos(null);
@@ -97,11 +135,12 @@ export default function App() {
 
     const isStale = () => runIdRef.current !== currentRunId || controller.signal.aborted;
 
-    // Stage 1 (Fast preview): immediate RGB preview swatches
+    // Stage 1 (Fast preview): immediate RGB preview swatches + instant UI theme shift
     const previewPromise = fetchPreviewPalette(file, settings, controller.signal)
       .then((data) => {
         if (!isStale() && data?.palette?.length) {
           setPalette((prev) => prev || data.palette);
+          setActiveView('palette');
         }
       })
       .catch(() => {
@@ -120,12 +159,13 @@ export default function App() {
       if (isStale()) return;
 
       setPalette(insightData.palette);
+      setSelectedAccentIndex(null);
       setPaletteSource(insightData.palette_source || 'volcengine-ark');
       setInsight(insightData.insight);
       setWarnings(insightData.warnings || []);
     } catch (err) {
       if (err.name === 'AbortError' || isStale()) return;
-      setErrorMsg(err.message || '网络请求异常，请检查网络或在右上角「设置」中确认接口配置。');
+      setErrorMsg(err.message || '网络请求异常，请检查网络或在底部「设置」中确认 API 配置。');
       return;
     } finally {
       if (!isStale()) {
@@ -184,40 +224,37 @@ export default function App() {
     }
   };
 
-  const dominantSwatch = palette?.[0];
-  const dominantRgbCss = dominantSwatch
-    ? `rgb(${dominantSwatch.rgb.join(', ')})`
-    : null;
+  const activeProfile = getActiveProfile(settings);
   const isImageScanning = isPaletteLoading && !palette;
+  const totalDouyinCount = videos
+    ? (videos.fashion?.length || 0) +
+      (videos.nature?.length || 0) +
+      (videos.design?.length || 0)
+    : 0;
 
   return (
-    <div className="relative min-h-dvh flex flex-col">
+    <div className="relative min-h-dvh flex flex-col theme-surface-transition">
       <div className="paper-grain-overlay" aria-hidden="true" />
 
-      {/* Subtle ambient color wash tinted by extracted primary RGB color */}
+      {/* Dynamic dual ambient color wash tinted by extracted RGB palette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-72 transition-colors duration-700"
+        className="pointer-events-none fixed inset-x-0 top-0 h-80 transition-all duration-700"
         style={{
-          background: dominantSwatch
-            ? `radial-gradient(ellipse 80% 70% at 50% -10%, rgba(${dominantSwatch.rgb.join(', ')}, 0.14), transparent)`
-            : 'radial-gradient(ellipse 80% 70% at 50% -10%, rgba(184,93,59,0.10), transparent)',
+          background:
+            'radial-gradient(ellipse 85% 65% at 30% -12%, var(--theme-wash-1), transparent), radial-gradient(ellipse 70% 60% at 80% -10%, var(--theme-wash-2), transparent)',
         }}
       />
 
-      <header className="relative z-10 border-b border-stone-line bg-paper/85 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5 sm:px-6">
+      <header className="relative z-20 border-b border-stone-line bg-paper/85 backdrop-blur-md pt-[env(safe-area-inset-top)] theme-surface-transition">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-line bg-ivory text-terracotta shadow-2xs transition-colors duration-500"
-              style={
-                dominantRgbCss
-                  ? {
-                      backgroundColor: dominantRgbCss,
-                      color: dominantSwatch.is_light ? '#191816' : '#FDFCF9',
-                    }
-                  : undefined
-              }
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-line shadow-2xs transition-colors duration-500"
+              style={{
+                backgroundColor: 'var(--theme-accent)',
+                color: 'var(--theme-accent-ink)',
+              }}
             >
               <Palette className="h-4 w-4" strokeWidth={1.9} />
             </span>
@@ -226,49 +263,43 @@ export default function App() {
                 ColorScene
               </h1>
               <p className="mt-0.5 text-[11px] text-muted">
-                火山方舟提色 · RGB 色卡制作 · 抖音灵感推荐
+                火山方舟提色 · 动态主题色卡 · 抖音灵感
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {palette && (
+              <span
+                id="active-theme-pill"
+                className="inline-flex items-center gap-1.5 rounded-full border border-stone-line bg-ivory px-2.5 py-1 text-[11px] font-medium text-ink shadow-2xs"
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full border border-ink/15"
+                  style={{ backgroundColor: 'var(--theme-accent)' }}
+                />
+                <span className="max-w-[90px] truncate">{activeTheme.accentName}</span>
+              </span>
+            )}
             <span className="hidden sm:inline-flex items-center rounded-md border border-stone-line bg-ivory px-2.5 py-1 font-mono text-[11px] text-graphite">
-              MVP · {health?.model || settings.arkModel || 'doubao-seed-evolving'} · Douyin
+              {health?.model || activeProfile.model}
             </span>
-            <button
-              id="btn-open-settings"
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              aria-label="打开接口与密钥设置"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-stone-line bg-ivory px-2.5 text-xs font-medium text-ink transition hover:border-ink/40 cursor-pointer"
-            >
-              <Settings className="h-3.5 w-3.5 text-graphite" />
-              <span>设置</span>
-            </button>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-4xl flex-1 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-8">
-        <ImageUploader
-          previewUrl={previewUrl}
-          isLoading={isImageScanning}
-          loadingStage="正在读取场景并启动异步色彩分析…"
-          onSelectFile={runAnalysis}
-          onTrySample={handleTrySample}
-        />
-
+      <main className="relative z-10 mx-auto w-full max-w-4xl flex-1 space-y-5 px-4 pt-5 pb-28 sm:space-y-6 sm:px-6 sm:pt-7">
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50/80 px-4 py-3 text-sm text-red-900"
+            className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50/90 px-4 py-3 text-sm text-red-900"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {warnings.length > 0 && (
+        {warnings.length > 0 && activeView !== 'settings' && (
           <div
             role="status"
             className="space-y-1.5 rounded-xl border border-stone-line bg-ivory px-4 py-3 text-xs leading-relaxed text-graphite"
@@ -279,65 +310,202 @@ export default function App() {
                 <span>{warn}</span>
               </p>
             ))}
-            {settings.mode === 'direct' && !settings.arkApiKey && (
-              <button
-                type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="mt-1 inline-flex items-center rounded-lg bg-ink px-3 py-1 text-[11px] font-medium text-ivory hover:bg-ink/90 cursor-pointer"
-              >
-                去填写火山方舟 ARK_API_KEY
-              </button>
+          </div>
+        )}
+
+        {/* VIEW 1: 取色 (Capture) */}
+        {activeView === 'capture' && (
+          <div className="space-y-5 animate-fade-up">
+            <ImageUploader
+              previewUrl={previewUrl}
+              isLoading={isImageScanning}
+              loadingStage="正在读取场景并启动异步色彩分析…"
+              onSelectFile={runAnalysis}
+              onTrySample={handleTrySample}
+            />
+
+            {palette && (
+              <div className="rounded-2xl border border-stone-line bg-ivory p-4 sm:p-5 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                    <Paintbrush className="h-4 w-4 text-terracotta" />
+                    <span>
+                      已将本次提取色卡自动应用为 App 主题色（{activeTheme.accentName}）
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('palette')}
+                      className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium btn-theme-primary cursor-pointer"
+                    >
+                      <span>查看色卡与美学</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('douyin')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-line bg-paper px-3 py-1.5 text-xs font-medium text-ink cursor-pointer"
+                    >
+                      <span>看抖音推荐</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex h-7 w-full overflow-hidden rounded-lg border border-stone-line">
+                  {palette.map((sw, idx) => (
+                    <div
+                      key={sw.hex + idx}
+                      style={{
+                        backgroundColor: `rgb(${sw.rgb.join(', ')})`,
+                        flexGrow: Math.max(sw.percentage, 8),
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         )}
 
-        {palette && (
-          <PaletteCard
+        {/* VIEW 2: 色卡与美学 (Palette & Insight) */}
+        {activeView === 'palette' && (
+          <div className="space-y-5 animate-fade-up">
+            {!palette && !isInsightLoading ? (
+              <div className="rounded-2xl border border-dashed border-stone-line bg-ivory px-6 py-12 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-stone-line bg-paper text-terracotta">
+                  <Palette className="h-5 w-5" />
+                </div>
+                <h2 className="mt-3 font-serif text-lg font-semibold text-ink">
+                  还没有提取场景色卡
+                </h2>
+                <p className="mt-1.5 text-xs text-muted">
+                  先去「取色」页面拍照、上传图片或体验示例实景图，提取完成后将自动应用为 App 主题色。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('capture')}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-medium btn-theme-primary cursor-pointer"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>前往取色页面</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {previewUrl && (
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-stone-line bg-ivory p-3 shadow-2xs theme-surface-transition">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={previewUrl}
+                        alt="当前场景缩略图"
+                        className="h-12 w-16 shrink-0 rounded-lg object-cover border border-stone-line"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-ink">
+                          {insight?.palette_name || '当前场景取色中…'}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          点击下方任意色块底部可切换全局 App 主题主色
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('capture')}
+                      className="shrink-0 rounded-lg border border-stone-line bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-terracotta/50 cursor-pointer"
+                    >
+                      换图取色
+                    </button>
+                  </div>
+                )}
+
+                {palette && (
+                  <PaletteCard
+                    palette={palette}
+                    paletteSource={paletteSource}
+                    isRefining={isInsightLoading}
+                    insight={insight}
+                    previewUrl={previewUrl}
+                    activeAccentIndex={activeTheme.accentIndex ?? 0}
+                    onSelectThemeColor={handleSelectThemeColor}
+                  />
+                )}
+
+                {(isInsightLoading || insight) && (
+                  <AiInsight
+                    insight={insight}
+                    isLoading={isInsightLoading}
+                    modelName={health?.model || activeProfile.model}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* VIEW 3: 抖音推荐 (Douyin) */}
+        {activeView === 'douyin' && (
+          <div className="space-y-5 animate-fade-up">
+            {!videos && !isVideosLoading && !isInsightLoading ? (
+              <div className="rounded-2xl border border-dashed border-stone-line bg-ivory px-6 py-12 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-stone-line bg-paper text-terracotta">
+                  <Clapperboard className="h-5 w-5" />
+                </div>
+                <h2 className="mt-3 font-serif text-lg font-semibold text-ink">
+                  等待生成抖音同色系推荐
+                </h2>
+                <p className="mt-1.5 text-xs text-muted">
+                  提取场景色卡后，火山方舟将为你推荐时尚穿搭、自然风光与空间设计三栏抖音视频，支持一键跳抖音 App 或网页版。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('capture')}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-medium btn-theme-primary cursor-pointer"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>前往取色页面</span>
+                </button>
+              </div>
+            ) : (
+              <VideoFeed
+                videos={videos}
+                searchQueries={insight?.search_queries}
+                isLoading={isVideosLoading}
+                waitingForInsight={isInsightLoading && !insight}
+              />
+            )}
+          </div>
+        )}
+
+        {/* VIEW 4: 设置 (Settings & Multi-API Manager) */}
+        {activeView === 'settings' && (
+          <SettingsPanel
+            settings={settings}
+            activeTheme={activeTheme}
             palette={palette}
-            paletteSource={paletteSource}
-            isRefining={isInsightLoading}
-            insight={insight}
-            previewUrl={previewUrl}
+            onSaveSettings={handleSaveSettings}
+            onResetTheme={handleResetTheme}
           />
         )}
 
-        {(isInsightLoading || insight) && (
-          <AiInsight
-            insight={insight}
-            isLoading={isInsightLoading}
-            modelName={health?.model || settings.arkModel}
-          />
-        )}
-
-        {(isInsightLoading || isVideosLoading || videos) && (
-          <VideoFeed
-            videos={videos}
-            searchQueries={insight?.search_queries}
-            isLoading={isVideosLoading}
-            waitingForInsight={isInsightLoading && !insight}
-          />
+        {/* Subtle status footnote above bottom nav */}
+        {health && (
+          <p className="pt-2 text-center font-mono text-[10px] text-muted">
+            API: {health.status} · 当前配置: {health.profile_name || activeProfile.name} · 火山方舟:{' '}
+            {health.ai_configured ? 'Ready' : 'Local Fallback'} · 抖音推荐:{' '}
+            {health.douyin_provider === 'volcengine-ark' ? 'Ark Ready' : 'Fallback'}
+          </p>
         )}
       </main>
 
-      <footer className="relative z-10 border-t border-stone-line bg-ivory/60 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-[11px] text-muted">
-        <div className="mx-auto flex max-w-4xl flex-col sm:flex-row items-center justify-between gap-1.5 px-4 sm:px-6">
-          <span>ColorScene 阶段一 MVP · Volcengine Ark Color & Douyin Inspiration</span>
-          {health && (
-            <span className="font-mono">
-              API: {health.status} · 火山方舟:{' '}
-              {health.ai_configured ? 'Ready' : 'Local Fallback'} · 抖音推荐:{' '}
-              {health.douyin_provider === 'volcengine-ark' ? 'Ark Ready' : 'Fallback'}
-            </span>
-          )}
-        </div>
-      </footer>
-
-      <SettingsModal
-        key={isSettingsOpen ? 'open' : 'closed'}
-        isOpen={isSettingsOpen}
-        settings={settings}
-        onClose={() => setIsSettingsOpen(false)}
-        onSave={handleSaveSettings}
+      <BottomNav
+        activeView={activeView}
+        onSelectView={setActiveView}
+        hasPalette={Boolean(palette?.length)}
+        isInsightLoading={isInsightLoading}
+        isVideosLoading={isVideosLoading}
+        douyinCount={totalDouyinCount}
       />
     </div>
   );

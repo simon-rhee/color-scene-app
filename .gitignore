@@ -5,6 +5,8 @@ backend/__pycache__/
 *.py[cod]
 backend/.env
 .env
+*.env.local
+frontend/.env.local
 
 # Node / Frontend
 frontend/node_modules/

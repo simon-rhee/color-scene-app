@@ -90,7 +90,7 @@ export default function ImageUploader({
                 type="button"
                 disabled={isLoading}
                 onClick={() => cameraInputRef.current?.click()}
-                className="flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-ink px-5 py-3 text-sm font-medium text-ivory transition hover:bg-ink/90 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                className="flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl px-5 py-3 text-sm font-medium btn-theme-primary active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 <Camera className="h-4 w-4" strokeWidth={1.9} />
                 <span>拍照取色</span>
@@ -194,7 +194,7 @@ export default function ImageUploader({
                 type="button"
                 disabled={isLoading}
                 onClick={() => galleryInputRef.current?.click()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-ivory transition hover:bg-ink/90 disabled:opacity-45 cursor-pointer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium btn-theme-primary disabled:opacity-45 cursor-pointer"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
                 <span>换图</span>
