@@ -46,6 +46,7 @@ export default function App() {
 
   const [activeTheme, setActiveTheme] = useState(DEFAULT_THEME);
   const [selectedAccentIndex, setSelectedAccentIndex] = useState(null);
+  const [bloomKey, setBloomKey] = useState(0);
 
   const [isPaletteLoading, setIsPaletteLoading] = useState(false);
   const [isInsightLoading, setIsInsightLoading] = useState(false);
@@ -86,12 +87,16 @@ export default function App() {
     };
   }, [previewUrl]);
 
-  // Automatically apply extracted RGB palette to the App's UI theme
+  // Keep default theme before extraction; apply palette background + bloom motion once extracted
   useEffect(() => {
     if (palette && palette.length > 0) {
       const nextTheme = computeThemeFromPalette(palette, selectedAccentIndex);
       applyThemeToDocument(nextTheme);
       setActiveTheme(nextTheme);
+      setBloomKey((k) => k + 1);
+    } else {
+      const base = resetDefaultTheme();
+      setActiveTheme(base);
     }
   }, [palette, selectedAccentIndex]);
 
@@ -263,50 +268,86 @@ export default function App() {
     : 0;
 
   return (
-    <div className="relative min-h-dvh flex flex-col theme-surface-transition">
+    <div className="app-bg-stage relative min-h-dvh flex flex-col overflow-x-hidden">
       <div className="paper-grain-overlay" aria-hidden="true" />
 
-      {/* Dynamic dual ambient color wash tinted by extracted RGB palette */}
+      {/* Animated ambient aura orbs derived from extracted companion colors */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-80 transition-all duration-700"
-        style={{
-          background:
-            'radial-gradient(ellipse 85% 65% at 30% -12%, var(--theme-wash-1), transparent), radial-gradient(ellipse 70% 60% at 80% -10%, var(--theme-wash-2), transparent)',
-        }}
-      />
+        className={`pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-700 ${
+          activeTheme.isDynamic ? 'opacity-100' : 'opacity-45'
+        }`}
+      >
+        <div
+          className="animate-aura-1 absolute -top-24 -left-20 h-96 w-96 rounded-full blur-3xl transition-colors duration-700"
+          style={{ backgroundColor: 'var(--theme-orb-1)' }}
+        />
+        <div
+          className="animate-aura-2 absolute top-1/3 -right-24 h-[28rem] w-[28rem] rounded-full blur-3xl transition-colors duration-700"
+          style={{ backgroundColor: 'var(--theme-orb-2)' }}
+        />
+        <div
+          className="animate-aura-3 absolute -bottom-24 left-1/4 h-80 w-80 rounded-full blur-3xl transition-colors duration-700"
+          style={{ backgroundColor: 'var(--theme-orb-3)' }}
+        />
 
-      <header className="relative z-20 border-b border-stone-line bg-paper/85 backdrop-blur-md pt-[env(safe-area-inset-top)] theme-surface-transition">
+        {/* Smooth radial bloom ripple whenever background color updates */}
+        {activeTheme.isDynamic && bloomKey > 0 && (
+          <div
+            key={bloomKey}
+            className="animate-color-bloom absolute top-1/3 left-1/2 h-[110vmax] w-[110vmax] rounded-full blur-2xl"
+            style={{
+              background:
+                'radial-gradient(circle, var(--theme-canvas) 0%, var(--theme-orb-1) 48%, transparent 72%)',
+            }}
+          />
+        )}
+      </div>
+
+      <header
+        className="relative z-20 border-b backdrop-blur-md pt-[env(safe-area-inset-top)] theme-surface-transition"
+        style={{
+          backgroundColor: 'var(--theme-header-bg)',
+          borderColor: 'var(--theme-header-border)',
+        }}
+      >
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-line shadow-2xs transition-colors duration-500"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border shadow-2xs transition-colors duration-500"
               style={{
-                backgroundColor: 'var(--theme-accent)',
-                color: 'var(--theme-accent-ink)',
+                backgroundColor: activeTheme.isDynamic ? 'var(--theme-surface)' : 'var(--theme-accent)',
+                color: activeTheme.isDynamic ? 'var(--theme-accent)' : 'var(--theme-accent-ink)',
+                borderColor: 'var(--theme-header-border)',
               }}
             >
               <Palette className="h-4 w-4" strokeWidth={1.9} />
             </span>
             <div>
-              <h1 className="font-serif text-lg sm:text-xl font-semibold tracking-tight text-ink leading-none">
+              <h1
+                className="font-serif text-lg sm:text-xl font-semibold tracking-tight leading-none transition-colors duration-500"
+                style={{ color: 'var(--theme-bg-ink)' }}
+              >
                 ColorScene
               </h1>
-              <p className="mt-0.5 text-[11px] text-muted">
-                火山方舟提色 · 动态主题色卡 · 抖音灵感
+              <p
+                className="mt-0.5 text-[11px] transition-colors duration-500"
+                style={{ color: 'var(--theme-bg-muted)' }}
+              >
+                火山方舟提色 · 动态背景色卡 · 抖音灵感
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {palette && (
+            {activeTheme.isDynamic && (
               <span
                 id="active-theme-pill"
-                className="inline-flex items-center gap-1.5 rounded-full border border-stone-line bg-ivory px-2.5 py-1 text-[11px] font-medium text-ink shadow-2xs"
+                className="animate-fade-up inline-flex items-center gap-1.5 rounded-full border border-stone-line bg-ivory px-2.5 py-1 text-[11px] font-medium text-ink shadow-xs"
               >
                 <span
                   className="h-2.5 w-2.5 rounded-full border border-ink/15"
-                  style={{ backgroundColor: 'var(--theme-accent)' }}
+                  style={{ backgroundColor: 'var(--theme-canvas)' }}
                 />
                 <span className="max-w-[90px] truncate">{activeTheme.accentName}</span>
               </span>
@@ -322,7 +363,7 @@ export default function App() {
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50/90 px-4 py-3 text-sm text-red-900"
+            className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50/95 px-4 py-3 text-sm text-red-900 shadow-xs"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
             <span>{errorMsg}</span>
@@ -332,7 +373,7 @@ export default function App() {
         {warnings.length > 0 && activeView !== 'settings' && (
           <div
             role="status"
-            className="space-y-1.5 rounded-xl border border-stone-line bg-ivory px-4 py-3 text-xs leading-relaxed text-graphite"
+            className="space-y-1.5 rounded-xl border border-stone-line glass-card px-4 py-3 text-xs leading-relaxed text-graphite shadow-xs"
           >
             {warnings.map((warn, idx) => (
               <p key={idx} className="flex items-start gap-2">
@@ -359,12 +400,12 @@ export default function App() {
             />
 
             {palette && (
-              <div className="rounded-2xl border border-stone-line bg-ivory p-4 sm:p-5 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition">
+              <div className="rounded-2xl border border-stone-line glass-card p-4 sm:p-5 shadow-[0_4px_20px_rgba(25,24,22,0.08)] theme-surface-transition">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-medium text-ink">
                     <Paintbrush className="h-4 w-4 text-terracotta" />
                     <span>
-                      已将本次提取色卡自动应用为 App 主题色（{activeTheme.accentName}）
+                      已将本次提取色卡自动应用为 App 背景色（{activeTheme.accentName}）
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -440,7 +481,7 @@ export default function App() {
                           {insight?.palette_name || '当前场景取色中…'}
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted">
-                          点击下方任意色块底部可切换全局 App 主题主色
+                          点击下方任意色块底部可将整个 App 背景切换为该颜色
                         </p>
                       </div>
                     </div>
@@ -525,7 +566,10 @@ export default function App() {
 
         {/* Subtle status footnote above bottom nav */}
         {health && (
-          <p className="pt-2 text-center font-mono text-[10px] text-muted">
+          <p
+            className="pt-2 text-center font-mono text-[10px] transition-colors duration-500"
+            style={{ color: 'var(--theme-bg-muted)' }}
+          >
             API: {health.status} · 当前配置: {health.profile_name || activeProfile.name} · 火山方舟:{' '}
             {health.ai_configured ? 'Ready' : 'Local Fallback'} · 抖音推荐:{' '}
             {health.douyin_provider === 'volcengine-ark' ? 'Ark Ready' : 'Fallback'}

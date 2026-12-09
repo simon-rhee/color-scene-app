@@ -441,25 +441,27 @@ export default function SettingsPanel({
         )}
       </div>
 
-      {/* Dynamic UI Theme Status Card */}
-      <div className="rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition">
+      {/* Dynamic UI Background Theme Status Card */}
+      <div className="rounded-2xl border border-stone-line glass-card p-4 sm:p-6 shadow-[0_4px_20px_rgba(25,24,22,0.08)] theme-surface-transition">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-line shadow-2xs"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-stone-line shadow-2xs transition-colors duration-500"
               style={{
-                backgroundColor: 'var(--theme-accent)',
-                color: 'var(--theme-accent-ink)',
+                backgroundColor: 'var(--theme-canvas)',
+                color: 'var(--theme-bg-ink)',
               }}
             >
               <Paintbrush className="h-4 w-4" />
             </span>
             <div>
               <h3 className="font-serif text-base font-semibold text-ink">
-                当前动态主题色：{activeTheme?.accentName || '默认赤陶主题'}
+                当前动态背景色：{activeTheme?.accentName || '默认纸感主题'}
               </h3>
               <p className="mt-0.5 font-mono text-[11px] text-muted">
-                主色 {activeTheme?.accentHex || '#B85D3B'} · 每次提色后自动同步应用至全局界面
+                {activeTheme?.isDynamic
+                  ? `背景 ${activeTheme.accentHex} · 已同步光晕动效与高对比度字体`
+                  : '未提取色卡前保持默认纸感主题，提色后自动切为色卡背景'}
               </p>
             </div>
           </div>

@@ -294,7 +294,7 @@ export default function PaletteCard({
   return (
     <section
       aria-label="提取的主色卡"
-      className="animate-fade-up rounded-2xl border border-stone-line bg-ivory p-4 sm:p-6 shadow-[0_1px_3px_rgba(25,24,22,0.04)] theme-surface-transition"
+      className="animate-fade-up rounded-2xl border border-stone-line glass-card p-4 sm:p-6 shadow-[0_4px_20px_rgba(25,24,22,0.08)] theme-surface-transition"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -371,7 +371,7 @@ export default function PaletteCard({
                 flexGrow: Math.max(swatch.percentage, 8),
                 flexBasis: 0,
               }}
-              className="relative h-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ivory cursor-pointer"
+              className="relative h-full transition-all duration-300 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ivory cursor-pointer"
             >
               <span className="sr-only">
                 复制颜色 {swatch.name} {swatch.hex}，占比 {swatch.percentage}%
@@ -385,18 +385,19 @@ export default function PaletteCard({
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5 sm:gap-3">
         {palette.map((swatch, index) => {
           const isCopied = copiedHex === swatch.hex;
-          const isThemeAccent = activeAccentIndex === index;
+          const isThemeBg = activeAccentIndex === index;
           const rgbCss = toRgbCss(swatch.rgb);
           const rgbText = swatch.rgb.join(', ');
           return (
             <div
-              key={swatch.hex + index}
-              className={`group flex flex-col overflow-hidden rounded-xl border transition-all duration-200 ${
-                isThemeAccent
-                  ? 'border-terracotta ring-1 ring-terracotta/40 shadow-sm'
+              key={`${swatch.hex}-${index}`}
+              style={{ animationDelay: `${index * 65}ms` }}
+              className={`animate-swatch-pop group flex flex-col overflow-hidden rounded-xl border transition-all duration-300 ${
+                isThemeBg
+                  ? 'border-terracotta ring-2 ring-terracotta/45 shadow-md -translate-y-0.5'
                   : isCopied
                     ? 'border-ink ring-1 ring-ink/30 shadow-sm'
-                    : 'border-stone-line bg-paper/60 hover:border-ink/40 hover:-translate-y-0.5'
+                    : 'border-stone-line bg-paper/60 hover:border-ink/40 hover:-translate-y-1 hover:shadow-sm'
               } ${index === 0 ? 'col-span-2 sm:col-span-1' : ''}`}
             >
               <button
@@ -407,7 +408,7 @@ export default function PaletteCard({
               >
                 <div
                   style={{ backgroundColor: rgbCss }}
-                  className="relative flex h-20 sm:h-24 w-full items-end justify-between p-2.5"
+                  className="relative flex h-20 sm:h-24 w-full items-end justify-between p-2.5 transition-transform duration-300"
                 >
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium backdrop-blur-xs ${
@@ -460,13 +461,13 @@ export default function PaletteCard({
                   type="button"
                   onClick={() => onSelectThemeColor(index)}
                   className={`flex items-center justify-center gap-1 border-t border-stone-line px-2 py-1.5 text-[10px] font-medium transition cursor-pointer ${
-                    isThemeAccent
+                    isThemeBg
                       ? 'btn-theme-primary'
-                      : 'bg-paper/70 text-graphite hover:bg-stone-soft hover:text-ink'
+                      : 'bg-paper/75 text-graphite hover:bg-stone-soft hover:text-ink'
                   }`}
                 >
                   <Paintbrush className="h-2.5 w-2.5" />
-                  <span>{isThemeAccent ? '当前主题色' : '设为主题色'}</span>
+                  <span>{isThemeBg ? '当前背景色' : '设为背景色'}</span>
                 </button>
               )}
             </div>

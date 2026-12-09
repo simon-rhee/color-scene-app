@@ -1,23 +1,33 @@
 /**
- * Dynamic UI Theme Engine for ColorScene.
- * Converts an extracted RGB palette into accessible, harmonious CSS custom properties
- * that tint the canvas, surfaces, borders, buttons, header, and bottom navigation bar.
+ * Dynamic Background Theme Engine for ColorScene.
+ * - Before any palette is extracted: stays cleanly on DEFAULT_THEME.
+ * - After palette extraction (or when user clicks any swatch's "设为背景色"):
+ *   applies the selected RGB color directly as the live App background with
+ *   animated companion-color aura orbs and auto-calculated contrast ink.
  */
 
 const DEFAULT_THEME = {
+  isDynamic: false,
   canvas: '#F6F4EF',
-  surface: '#FDFCF9',
+  canvasGradientEnd: '#EFECE4',
+  bgInk: '#191816',
+  bgMuted: '#6B655D',
+  headerBg: 'rgba(246, 244, 239, 0.88)',
+  headerBorder: '#E5E0D5',
+  surface: 'rgba(253, 252, 249, 0.96)',
   surfaceSoft: '#EDE9E0',
   border: '#E5E0D5',
   accent: '#B85D3B',
   accentInk: '#FDFCF9',
-  accentSoft: 'rgba(184, 93, 59, 0.13)',
+  accentSoft: 'rgba(184, 93, 59, 0.14)',
   secondary: '#768A70',
-  wash1: 'rgba(184, 93, 59, 0.12)',
-  wash2: 'rgba(118, 138, 112, 0.08)',
+  orb1: 'rgba(184, 93, 59, 0.10)',
+  orb2: 'rgba(118, 138, 112, 0.08)',
+  orb3: 'rgba(212, 180, 151, 0.12)',
   metaColor: '#F6F4EF',
-  accentHex: '#B85D3B',
-  accentName: '默认赤陶主题',
+  accentHex: '#F6F4EF',
+  accentName: '默认纸感主题',
+  accentIndex: -1,
 };
 
 function clamp(v, min = 0, max = 255) {
@@ -64,19 +74,18 @@ function rgbSaturation(rgb) {
 }
 
 /**
- * Pick the most expressive accent color from the palette (unless user selected an index).
+ * Pick the most expressive primary scene color as the initial background color.
  */
-export function pickAccentSwatchIndex(palette) {
+export function pickBackgroundSwatchIndex(palette) {
   if (!Array.isArray(palette) || palette.length === 0) return 0;
   let bestIdx = 0;
   let bestScore = -1;
   palette.forEach((sw, idx) => {
     const sat = rgbSaturation(sw.rgb);
     const lum = relativeLuminance(sw.rgb);
-    // Prefer colors with nice visual presence (not pure white/black)
-    const lumPenalty = lum > 0.82 || lum < 0.04 ? 0.35 : 1.0;
-    const weightBoost = 0.65 + (sw.ratio || 0.2) * 0.6;
-    const score = (sat + 0.18) * lumPenalty * weightBoost;
+    const extremePenalty = lum > 0.88 || lum < 0.03 ? 0.45 : 1.0;
+    const areaBoost = 0.7 + (sw.ratio || 0.2) * 0.8;
+    const score = (sat + 0.22) * extremePenalty * areaBoost;
     if (score > bestScore) {
       bestScore = score;
       bestIdx = idx;
@@ -90,53 +99,74 @@ export function computeThemeFromPalette(palette, preferredIndex = null) {
     return DEFAULT_THEME;
   }
 
-  const primary = palette[0];
-  const accentIdx =
+  const bgIdx =
     preferredIndex !== null && preferredIndex >= 0 && preferredIndex < palette.length
       ? preferredIndex
-      : pickAccentSwatchIndex(palette);
-  const accentSwatch = palette[accentIdx] || primary;
-  const secondarySwatch =
-    palette.find((_, idx) => idx !== accentIdx) || primary;
+      : pickBackgroundSwatchIndex(palette);
 
-  const basePaper = [246, 244, 239];
-  const baseIvory = [253, 252, 249];
-  const baseSoft = [237, 233, 224];
-  const baseBorder = [229, 224, 213];
+  const bgSwatch = palette[bgIdx] || palette[0];
+  const companions = palette.filter((_, idx) => idx !== bgIdx);
+  const comp1 = companions[0] || bgSwatch;
+  const comp2 = companions[1] || comp1;
 
-  const canvasRgb = mixRgb(basePaper, primary.rgb, 0.14);
-  const surfaceRgb = mixRgb(baseIvory, primary.rgb, 0.05);
-  const surfaceSoftRgb = mixRgb(baseSoft, primary.rgb, 0.18);
-  const borderRgb = mixRgb(baseBorder, accentSwatch.rgb, 0.24);
+  const bgRgb = bgSwatch.rgb;
+  const bgLum = relativeLuminance(bgRgb);
+  const bgIsDark = bgLum < 0.42;
 
-  // Ensure button/accent ink has crisp contrast
-  const accentLum = relativeLuminance(accentSwatch.rgb);
-  let accentRgb = accentSwatch.rgb;
-  let accentInk = '#FDFCF9';
-  if (accentLum > 0.52) {
-    accentInk = '#191816';
+  // Slightly deeper/richer gradient tail for depth on the full-screen background
+  const bgTailRgb = bgIsDark
+    ? mixRgb(bgRgb, [14, 14, 18], 0.22)
+    : mixRgb(bgRgb, comp1.rgb, 0.16);
+
+  // Header & text placed directly on the colored background
+  const bgInk = bgIsDark ? '#FDFCF9' : '#191816';
+  const bgMuted = bgIsDark ? 'rgba(253, 252, 249, 0.76)' : 'rgba(25, 24, 22, 0.68)';
+  const headerBg = `rgba(${bgRgb[0]}, ${bgRgb[1]}, ${bgRgb[2]}, 0.78)`;
+  const headerBorder = bgIsDark
+    ? 'rgba(253, 252, 249, 0.18)'
+    : 'rgba(25, 24, 22, 0.12)';
+
+  // Elevated frosted cards stay super legible over ANY background color
+  const surface = bgIsDark
+    ? 'rgba(253, 252, 249, 0.93)'
+    : 'rgba(253, 252, 249, 0.90)';
+  const surfaceSoftRgb = mixRgb([244, 242, 236], bgRgb, 0.12);
+  const borderColor = bgIsDark
+    ? 'rgba(253, 252, 249, 0.24)'
+    : `rgba(${clamp(bgRgb[0] * 0.65)}, ${clamp(bgRgb[1] * 0.65)}, ${clamp(bgRgb[2] * 0.65)}, 0.22)`;
+
+  // Button / interactive accent derived from the selected background swatch
+  let accentRgb = bgRgb;
+  if (bgLum > 0.76) {
+    accentRgb = mixRgb(bgRgb, [28, 26, 24], 0.34);
   }
-  // If an accent is almost pure white, slightly deepen it for visible UI controls
-  if (accentLum > 0.86) {
-    accentRgb = mixRgb(accentSwatch.rgb, [25, 24, 22], 0.22);
-    accentInk = '#191816';
-  }
+  const accentLum = relativeLuminance(accentRgb);
+  const accentInk = accentLum > 0.5 ? '#191816' : '#FDFCF9';
 
   return {
-    canvas: rgbToCss(canvasRgb),
-    surface: rgbToCss(surfaceRgb),
+    isDynamic: true,
+    canvas: rgbToCss(bgRgb),
+    canvasGradientEnd: rgbToCss(bgTailRgb),
+    bgInk,
+    bgMuted,
+    headerBg,
+    headerBorder,
+    surface,
     surfaceSoft: rgbToCss(surfaceSoftRgb),
-    border: rgbToCss(borderRgb),
+    border: borderColor,
     accent: rgbToCss(accentRgb),
     accentInk,
-    accentSoft: `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.15)`,
-    secondary: rgbToCss(secondarySwatch.rgb),
-    wash1: `rgba(${accentSwatch.rgb[0]}, ${accentSwatch.rgb[1]}, ${accentSwatch.rgb[2]}, 0.22)`,
-    wash2: `rgba(${secondarySwatch.rgb[0]}, ${secondarySwatch.rgb[1]}, ${secondarySwatch.rgb[2]}, 0.14)`,
-    metaColor: rgbToHex(canvasRgb),
-    accentHex: accentSwatch.hex,
-    accentName: accentSwatch.name || accentSwatch.hex,
-    accentIndex: accentIdx,
+    accentSoft: `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.16)`,
+    secondary: rgbToCss(comp1.rgb),
+    orb1: `rgba(${comp1.rgb[0]}, ${comp1.rgb[1]}, ${comp1.rgb[2]}, ${bgIsDark ? 0.38 : 0.32})`,
+    orb2: `rgba(${comp2.rgb[0]}, ${comp2.rgb[1]}, ${comp2.rgb[2]}, ${bgIsDark ? 0.34 : 0.28})`,
+    orb3: bgIsDark
+      ? 'rgba(255, 255, 255, 0.14)'
+      : `rgba(${bgRgb[0]}, ${bgRgb[1]}, ${bgRgb[2]}, 0.26)`,
+    metaColor: rgbToHex(bgRgb),
+    accentHex: bgSwatch.hex,
+    accentName: bgSwatch.name || bgSwatch.hex,
+    accentIndex: bgIdx,
   };
 }
 
@@ -144,6 +174,11 @@ export function applyThemeToDocument(theme) {
   const t = theme || DEFAULT_THEME;
   const root = document.documentElement;
   root.style.setProperty('--theme-canvas', t.canvas);
+  root.style.setProperty('--theme-canvas-end', t.canvasGradientEnd);
+  root.style.setProperty('--theme-bg-ink', t.bgInk);
+  root.style.setProperty('--theme-bg-muted', t.bgMuted);
+  root.style.setProperty('--theme-header-bg', t.headerBg);
+  root.style.setProperty('--theme-header-border', t.headerBorder);
   root.style.setProperty('--theme-surface', t.surface);
   root.style.setProperty('--theme-surface-soft', t.surfaceSoft);
   root.style.setProperty('--theme-border', t.border);
@@ -151,8 +186,9 @@ export function applyThemeToDocument(theme) {
   root.style.setProperty('--theme-accent-ink', t.accentInk);
   root.style.setProperty('--theme-accent-soft', t.accentSoft);
   root.style.setProperty('--theme-secondary', t.secondary);
-  root.style.setProperty('--theme-wash-1', t.wash1);
-  root.style.setProperty('--theme-wash-2', t.wash2);
+  root.style.setProperty('--theme-orb-1', t.orb1);
+  root.style.setProperty('--theme-orb-2', t.orb2);
+  root.style.setProperty('--theme-orb-3', t.orb3);
 
   let metaTheme = document.querySelector('meta[name="theme-color"]');
   if (!metaTheme) {
