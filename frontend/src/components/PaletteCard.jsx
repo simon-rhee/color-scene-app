@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { Check, Copy, Download } from 'lucide-react';
 
 async function copyTextToClipboard(text) {
@@ -250,9 +253,27 @@ export default function PaletteCard({
     setIsExporting(true);
     try {
       const dataUrl = await renderPaletteCardPng({ palette, insight, previewUrl });
-      const link = document.createElement('a');
       const safeName = (insight?.palette_name || 'palette').replace(/[\\/:*?"<>|\s]+/g, '-');
-      link.download = `ColorScene-${safeName}.png`;
+      const fileName = `ColorScene-${safeName}.png`;
+
+      if (Capacitor.isNativePlatform()) {
+        const base64Data = dataUrl.split(',')[1];
+        const saved = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: insight?.palette_name || 'ColorScene RGB 色卡',
+          text: palette.map((s) => `${s.name || ''} ${s.hex}`).join(' · '),
+          url: saved.uri,
+          dialogTitle: '保存或分享 RGB 色卡图',
+        });
+        return;
+      }
+
+      const link = document.createElement('a');
+      link.download = fileName;
       link.href = dataUrl;
       document.body.appendChild(link);
       link.click();

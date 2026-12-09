@@ -16,3 +16,12 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+
+# Android / Capacitor build artifacts & signing keys
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/local.properties
+*.keystore
+*.jks
+releases/*.apk
