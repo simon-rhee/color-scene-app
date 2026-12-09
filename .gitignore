@@ -24,4 +24,4 @@ frontend/android/build/
 frontend/android/local.properties
 *.keystore
 *.jks
-releases/*.apk
+releases/
